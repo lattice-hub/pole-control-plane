@@ -9,12 +9,27 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 
-	"github.com/pole-io/pole-server/apis/store"
-	configv1 "github.com/pole-io/specification/source/go/api/v1/config"
 	"google.golang.org/protobuf/proto"
+
+	configv1 "github.com/pole-io/specification/source/go/api/v1/config"
+
+	"github.com/pole-io/pole-server/apis/store"
 )
+
+// 管理目录按组关联范围展开共享模板，未纳入分组的历史模板继续使用文件绑定。
+const unifiedConfigDirectory = `(
+	SELECT environment, group_name, config_name, NULL AS template_hash FROM unified_config_state
+	UNION ALL
+	SELECT e.environment, e.group_name, e.config_name, e.key_hash
+	FROM unified_config_file_environment e
+	WHERE NOT EXISTS (SELECT 1 FROM unified_config_group g WHERE g.group_name=e.group_name)
+	UNION ALL
+	SELECT e.environment, t.group_name, t.config_name, t.key_hash
+	FROM unified_config_group_environment e JOIN unified_config_file_template t ON t.group_name=e.group_name
+)`
 
 func configFileHash(k *configv1.ConfigFileKey) []byte {
 	b, _ := json.Marshal([]string{k.GetGroup(), k.GetName()})
@@ -22,8 +37,13 @@ func configFileHash(k *configv1.ConfigFileKey) []byte {
 	return h[:]
 }
 func (s *stableStore) ReadConfigFileTemplate(ctx context.Context, k *configv1.ConfigFileKey) (*configv1.ConfigFileTemplate, error) {
+	tx, err := s.master.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 	var b []byte
-	err := s.master.DB.QueryRowContext(ctx, `SELECT payload FROM unified_config_file_template WHERE key_hash=?`, configFileHash(k)).Scan(&b)
+	err = tx.QueryRowContext(ctx, `SELECT payload FROM unified_config_file_template WHERE key_hash=?`, configFileHash(k)).Scan(&b)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -37,9 +57,31 @@ func (s *stableStore) ReadConfigFileTemplate(ctx context.Context, k *configv1.Co
 	if v.GetKey().GetGroup() != k.GetGroup() || v.GetKey().GetName() != k.GetName() {
 		return nil, errors.New("file key mismatch")
 	}
+	environments, err := readUnifiedConfigGroupEnvironments(ctx, tx, k.GetGroup())
+	if err != nil {
+		return nil, err
+	}
+	if len(environments) != 0 {
+		v.Environments = environments
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 func (s *stableStore) SaveConfigFileTemplate(ctx context.Context, t *configv1.ConfigFileTemplate, expected uint64) (*configv1.ConfigFileTemplate, error) {
+	return s.saveConfigFileTemplate(ctx, t, expected, "")
+}
+
+// CreateConfigFileInGroup 校验分组修订后创建模板，避免过期请求落入旧文件级绑定。
+func (s *stableStore) CreateConfigFileInGroup(ctx context.Context, t *configv1.ConfigFileTemplate, expectedGroupRevision string) (*configv1.ConfigFileTemplate, error) {
+	if expectedGroupRevision == "" {
+		return nil, store.ErrConfigGroupConflict
+	}
+	return s.saveConfigFileTemplate(ctx, t, 0, expectedGroupRevision)
+}
+
+func (s *stableStore) saveConfigFileTemplate(ctx context.Context, t *configv1.ConfigFileTemplate, expected uint64, expectedGroupRevision string) (*configv1.ConfigFileTemplate, error) {
 	if expected == math.MaxUint64 {
 		return nil, store.ErrConfigFileConflict
 	}
@@ -56,12 +98,26 @@ func (s *stableStore) SaveConfigFileTemplate(ctx context.Context, t *configv1.Co
 			return nil, err
 		}
 	}
-	// 配置写入先锁 clock 再锁 state；共享正文首次创建沿用相同锁序，
-	// 因 MySQL 缺失行的间隙锁彼此兼容，不能单靠共享锁阻止并发首次草稿。
-	if expected == 0 {
-		if _, err = readUnifiedConfigClock(ctx, tx, true); err != nil {
+	// 分组和环境聚合沿用同一锁序，避免文件在分组调整过程中按旧范围写入。
+	if _, err = readUnifiedConfigClock(ctx, tx, true); err != nil {
+		return nil, err
+	}
+	if expectedGroupRevision != "" {
+		revision, err := readUnifiedConfigGroupRevision(ctx, tx, t.GetKey().GetGroup())
+		if err != nil {
 			return nil, err
 		}
+		if revision != expectedGroupRevision {
+			return nil, store.ErrConfigGroupConflict
+		}
+	}
+	groupEnvironments, err := readUnifiedConfigGroupEnvironments(ctx, tx, t.GetKey().GetGroup())
+	if err != nil {
+		return nil, err
+	}
+	managed := len(groupEnvironments) > 0
+	if managed && !slices.Equal(environments, groupEnvironments) {
+		return nil, store.ErrConfigFileGroupScope
 	}
 	// 插入占位行使首次并发创建也由数据库唯一键串行化。
 	hash := configFileHash(t.GetKey())
@@ -110,6 +166,9 @@ func (s *stableStore) SaveConfigFileTemplate(ctx context.Context, t *configv1.Co
 	}
 	result := proto.Clone(t).(*configv1.ConfigFileTemplate)
 	result.Revision = revision + 1
+	if managed {
+		result.Environments = nil
+	}
 	b, err := proto.Marshal(result)
 	if err != nil {
 		return nil, err
@@ -126,6 +185,9 @@ func (s *stableStore) SaveConfigFileTemplate(ctx context.Context, t *configv1.Co
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
+	}
+	if managed {
+		result.Environments = groupEnvironments
 	}
 	return result, nil
 }
@@ -152,8 +214,17 @@ func (s *stableStore) ListConfigFiles(ctx context.Context, req *configv1.ListCon
 	if size > 100 {
 		return nil, store.ErrUnifiedConfigCursorInvalid
 	}
-	// UNION 得到单环境键集合，所有过滤参数化；只读取当前环境聚合。
-	rows, err := s.master.DB.QueryContext(ctx, `SELECT x.group_name,x.config_name,t.payload,st.state FROM (SELECT group_name,config_name FROM unified_config_state WHERE environment=? UNION SELECT group_name,config_name FROM unified_config_file_environment WHERE environment=?) x LEFT JOIN unified_config_file_environment e ON e.environment=? AND e.group_name=x.group_name AND e.config_name=x.config_name LEFT JOIN unified_config_file_template t ON t.key_hash=e.key_hash LEFT JOIN unified_config_state st ON st.environment=? AND st.group_name=x.group_name AND st.config_name=x.config_name WHERE (?='' OR x.group_name=?) AND (?='' OR LOCATE(?,x.group_name)>0 OR LOCATE(?,x.config_name)>0) AND (x.group_name>? OR (x.group_name=? AND x.config_name>?)) ORDER BY x.group_name,x.config_name LIMIT ?`, req.Environment, req.Environment, req.Environment, req.Environment, req.Group, req.Group, req.Query, req.Query, req.Query, cursor.LastGroup, cursor.LastGroup, cursor.LastName, size+1)
+	// 目录和当前环境聚合在单条 SQL 中读取。存在环境聚合的共享文件只返回一行。
+	rows, err := s.master.DB.QueryContext(ctx, `SELECT x.group_name,x.config_name,t.payload,st.state
+		FROM (SELECT group_name,config_name,MAX(template_hash) AS template_hash FROM `+unifiedConfigDirectory+` entries
+			WHERE environment=? AND (?='' OR group_name=?)
+				AND (?='' OR LOCATE(?,group_name)>0 OR LOCATE(?,config_name)>0)
+				AND (group_name>? OR (group_name=? AND config_name>?))
+			GROUP BY group_name,config_name) x
+		LEFT JOIN unified_config_file_template t ON t.key_hash=x.template_hash
+		LEFT JOIN unified_config_state st ON st.environment=? AND st.group_name=x.group_name AND st.config_name=x.config_name
+		ORDER BY x.group_name,x.config_name LIMIT ?`, req.Environment, req.Group, req.Group, req.Query, req.Query, req.Query,
+		cursor.LastGroup, cursor.LastGroup, cursor.LastName, req.Environment, size+1)
 	if err != nil {
 		return nil, err
 	}

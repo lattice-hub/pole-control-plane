@@ -2136,3 +2136,7 @@ sources: 0
 - specification 已推送 f1d3771e58700ebf38b7e05cfa103fea664fb926；控制面将协议绑定到该远端固定伪版本，测试向量从Go实际依赖定位，避免隐式相邻工作区依赖。
 
 - control-plane业务提交271b48aa87f8326eb25448ebf58ae92860b2a15c已非强推develop并核对远端，specification f1d3771e58700ebf38b7e05cfa103fea664fb926已同步。独立候选Go全量/npm构建与相关检查通过；全仓tsc既有错误保留。
+
+## [2026-11-29] update | 配置分组与环境继承
+
+- 更新配置中心功能页、统一配置 ADR 与索引，记录独立创建分组、环境继承、历史同名接管及环境解绑约束。

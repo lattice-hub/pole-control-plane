@@ -42,7 +42,7 @@ func TestUnifiedConfigProductionContainerHasOneV1RootAndDispatchesRoutes(t *test
 	if roots != 1 {
 		t.Fatalf("config root registered %d times, want once", roots)
 	}
-	for _, action := range []string{"draft", "state", "preview", "publish", "stop", "stop-all-gray", "copy-release-to-draft", "rollback", "offline", "files", "file-template", "file-template-draft", "promote-gray"} {
+	for _, action := range []string{"draft", "state", "preview", "publish", "stop", "stop-all-gray", "copy-release-to-draft", "rollback", "offline", "files", "file-template", "file-template-draft", "promote-gray", "groups", "group-save", "group-delete"} {
 		request := httptest.NewRequest(http.MethodPost, "/config/v1/"+action, strings.NewReader("{"))
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
@@ -51,7 +51,7 @@ func TestUnifiedConfigProductionContainerHasOneV1RootAndDispatchesRoutes(t *test
 			t.Fatalf("%s is unreachable or did not parse JSON: %d %s", action, response.Code, response.Body)
 		}
 	}
-	for _, action := range []string{"groups", "promote", "resolve", "watch", "templates"} {
+	for _, action := range []string{"promote", "resolve", "watch", "templates"} {
 		request := httptest.NewRequest(http.MethodPost, "/config/v1/"+action, strings.NewReader("{}"))
 		response := httptest.NewRecorder()
 		container.ServeHTTP(response, request)
@@ -75,7 +75,7 @@ func TestUnifiedConfigProductionContainerRespectsV1APIFlags(t *testing.T) {
 		actions         []string
 	}{
 		{name: "disabled"},
-		{name: "management read only", console: apiserver.APIConfig{Enable: true, Include: []string{"default-read"}}, actions: []string{"state", "files", "file-template"}},
+		{name: "management read only", console: apiserver.APIConfig{Enable: true, Include: []string{"default-read"}}, actions: []string{"state", "files", "file-template", "groups"}},
 		{name: "runtime only", client: apiserver.APIConfig{Enable: true, Include: []string{apiserver.DiscoverAccess}}},
 		{name: "unrelated includes", console: apiserver.APIConfig{Enable: true, Include: []string{"service"}}, client: apiserver.APIConfig{Enable: true, Include: []string{apiserver.RegisterAccess}}},
 	} {
@@ -89,7 +89,7 @@ func TestUnifiedConfigProductionContainerRespectsV1APIFlags(t *testing.T) {
 			for _, action := range test.actions {
 				enabled[action] = true
 			}
-			for _, action := range []string{"draft", "state", "preview", "publish", "stop", "stop-all-gray", "copy-release-to-draft", "rollback", "offline", "files", "file-template", "file-template-draft", "promote-gray", "resolve", "watch", "groups"} {
+			for _, action := range []string{"draft", "state", "preview", "publish", "stop", "stop-all-gray", "copy-release-to-draft", "rollback", "offline", "files", "file-template", "file-template-draft", "promote-gray", "resolve", "watch", "groups", "group-save", "group-delete"} {
 				request := httptest.NewRequest(http.MethodPost, "/config/v1/"+action, strings.NewReader("{"))
 				request.Header.Set("Content-Type", "application/json")
 				response := httptest.NewRecorder()

@@ -34,7 +34,7 @@ func unifiedTestPOST(container *restful.Container, path string, body []byte) *ht
 
 func TestUnifiedHTTPManagementActions(t *testing.T) {
 	container := unifiedTestContainer(true, nil)
-	actions := []string{"files", "file-template", "file-template-draft", "draft", "state", "preview", "publish", "promote-gray", "stop", "stop-all-gray", "copy-release-to-draft", "rollback", "offline"}
+	actions := []string{"groups", "group-save", "group-delete", "files", "file-template", "file-template-draft", "draft", "state", "preview", "publish", "promote-gray", "stop", "stop-all-gray", "copy-release-to-draft", "rollback", "offline"}
 	for _, action := range actions {
 		response := unifiedTestPOST(container, action, []byte("{"))
 		if response.Code != http.StatusBadRequest {
@@ -45,12 +45,12 @@ func TestUnifiedHTTPManagementActions(t *testing.T) {
 			t.Fatalf("%s: invalid public failure %s: %v", action, response.Body, err)
 		}
 	}
-	for _, removed := range []string{"resolve", "watch", "promote", "groups", "file", "templates", "ConfigDiscover"} {
+	for _, removed := range []string{"resolve", "watch", "promote", "file", "templates", "ConfigDiscover"} {
 		if response := unifiedTestPOST(container, removed, []byte("{}")); response.Code != http.StatusNotFound {
 			t.Fatalf("obsolete %s route returned HTTP %d", removed, response.Code)
 		}
 	}
-	for _, removed := range []string{"groups", "file", "files/search", "templates", "GetConfigFile"} {
+	for _, removed := range []string{"file", "files/search", "templates", "GetConfigFile"} {
 		request := httptest.NewRequest(http.MethodGet, "/config/v1/"+removed, nil)
 		response := httptest.NewRecorder()
 		container.ServeHTTP(response, request)
@@ -77,7 +77,7 @@ func TestUnifiedHTTPFlagsAndBodyLimit(t *testing.T) {
 			for _, route := range []struct {
 				path    string
 				enabled bool
-			}{{"state", test.state}, {"draft", test.draft}, {"promote-gray", test.draft}} {
+			}{{"state", test.state}, {"groups", test.state}, {"draft", test.draft}, {"promote-gray", test.draft}, {"group-save", test.draft}, {"group-delete", test.draft}} {
 				response := unifiedTestPOST(container, route.path, []byte("{"))
 				expected := http.StatusNotFound
 				if route.enabled {

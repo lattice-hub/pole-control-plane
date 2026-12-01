@@ -23,6 +23,10 @@ func (s *Service) fileStore() (store.UnifiedConfigFileStore, error) {
 	return v, nil
 }
 
+type managedFileStore interface {
+	CreateConfigFileInGroup(context.Context, *configv1.ConfigFileTemplate, string) (*configv1.ConfigFileTemplate, error)
+}
+
 // GetFileTemplate 仅允许绑定环境的 inspect 调用者读取共享正文。
 func (s *Service) GetFileTemplate(ctx context.Context, req *configv1.GetFileTemplateRequest) *model.Response {
 	if _, err := s.authorize(ctx, fileKey(req.GetKey(), req.GetEnvironment()), ActionInspect); err != nil {
@@ -49,6 +53,17 @@ func (s *Service) GetFileTemplate(ctx context.Context, req *configv1.GetFileTemp
 
 // SaveFileTemplate 使用独立 CAS；所有旧及新环境均需管理权限。
 func (s *Service) SaveFileTemplate(ctx context.Context, req *configv1.SaveFileTemplateRequest) *model.Response {
+	return s.SaveFileTemplateAtGroupRevision(ctx, req, "")
+}
+
+// SaveFileTemplateAtGroupRevision 为新建文件检查用户选定的分组修订，防止分组变更后错误落库。
+func (s *Service) SaveFileTemplateAtGroupRevision(ctx context.Context, req *configv1.SaveFileTemplateRequest, expectedGroupRevision string) *model.Response {
+	if err := validateGroupRevision(expectedGroupRevision); err != nil {
+		return errorResponse(err)
+	}
+	if expectedGroupRevision != "" && req.GetExpectedRevision() != 0 {
+		return errorResponse(invalid("分组修订仅用于新建配置文件"))
+	}
 	t := req.GetTemplate()
 	if t == nil || t.GetKey() == nil || t.GetDefinition() == nil || len(t.GetEnvironments()) == 0 || len(t.GetEnvironments()) > 64 || len(t.GetDescription()) > 1024 || !utf8.ValidString(t.GetDescription()) {
 		return errorResponse(invalid("invalid shared template"))
@@ -120,7 +135,16 @@ func (s *Service) SaveFileTemplate(ctx context.Context, req *configv1.SaveFileTe
 		}
 	}
 	copy := proto.Clone(t).(*configv1.ConfigFileTemplate)
-	result, err := st.SaveConfigFileTemplate(ctx, copy, req.GetExpectedRevision())
+	var result *configv1.ConfigFileTemplate
+	if expectedGroupRevision == "" {
+		result, err = st.SaveConfigFileTemplate(ctx, copy, req.GetExpectedRevision())
+	} else {
+		managed, ok := st.(managedFileStore)
+		if !ok {
+			return errorResponse(errors.New("managed configuration file store is unavailable"))
+		}
+		result, err = managed.CreateConfigFileInGroup(ctx, copy, expectedGroupRevision)
+	}
 	if errors.Is(err, store.ErrConfigFileConflict) {
 		return errorResponse(conflict("shared template revision changed"))
 	}

@@ -37,7 +37,7 @@ sources: 0
 
 - [[namespace]] — 运行环境、全局晋升 DAG 与系统环境保护 | business, feature, namespace
 - [[service-discovery]] — 服务发现、逻辑/环境服务生命周期、双选择器删除、健康检查与四协议服务契约 | business, feature, service, healthcheck
-- [[config-center]] — 配置中心：六种客户端标签条件、完整定义发布、多灰度、Discover与本地渲染；新增条件组复用/逐key可选取值目标及原型边界 | business, feature, config
+- [[config-center]] — 配置中心：独立分组与环境继承、六种客户端标签条件、完整定义发布、多灰度、Discover 与本地渲染 | business, feature, config
 - [[governance-rules]] — 治理规则：路由、限流、熔断、故障探测、泳道、无损规则 | business, feature, governance
 - [[admin]] — 管理后台：AdminOperateServer 接口与跨域运维操作 | business, feature, admin
 - [[skill-marketplace]] — 多源 Skill 发布、Git 批量导入与分发 | business, feature, ai, skill, marketplace
@@ -74,7 +74,7 @@ sources: 0
 
 ### 架构决策（technical/adr/）
 
-- [统一模板与 values 及多协议兼容](../technical/adr/adr-config-template-values-unification.md) - 完整环境发布与本地渲染；含共享模板/环境取值/选择环境发布设计修正及正式管理协议待补边界 | adr, config, template, compatibility, apollo, nacos, consul
+- [统一模板与 values 及多协议兼容](../technical/adr/adr-config-template-values-unification.md) - 分组环境继承、共享模板、环境取值、独立发布与本地渲染 | adr, config, template, compatibility, apollo, nacos, consul
 
 - [[adr-kubernetes-production-deployment]] — 通用 Helm、ACK 适配、原生 Secret、GHCR 与 OSS 备份基线 | adr, kubernetes, helm, ack, ghcr, backup
 - [[adr-governance-rule-unified-storage]] — 治理规则按环境统一存储、发布与授权 | adr, governance, storage, cache, namespace
@@ -136,7 +136,7 @@ sources: 0
 | 命名空间如何管理运行环境 | [[namespace]] |
 | 服务发现与健康检查 | [[service-discovery]] |
 | 同一业务服务如何跨环境关联 | [[adr-logical-service-environment-binding]] |
-| 配置文件发布与 Watch | [[config-center]] |
+| 配置分组、文件与发布 | [[config-center]] |
 | 配置模板与 Namespace Value 如何渲染 | [[adr-config-template-client-rendering]] |
 | 路由/限流/熔断等治理规则 | [[governance-rules]] |
 | 治理规则统一存储方案 | [[adr-governance-rule-unified-storage]] |

@@ -76,7 +76,7 @@ func missing(message string) error {
 
 func errorResponse(err error) *model.Response {
 	var failure *domainError
-	if errors.As(err, &failure) {
+	if errors.As(configGroupError(err), &failure) {
 		return &model.Response{Code: uint32(failure.code), Info: failure.message}
 	}
 	// 驱动错误可能带 SQL 或配置值；对外只报告依赖不可用。

@@ -64,7 +64,7 @@ func ensureUnifiedConfigSchema(db *BaseDB) error {
 			PRIMARY KEY (key_hash, release_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
 	}
-	for _, statement := range statements {
+	for _, statement := range append(statements, unifiedConfigGroupSchema...) {
 		if _, err := db.DB.Exec(statement); err != nil {
 			return err
 		}
@@ -138,6 +138,9 @@ func (s *stableStore) UpdateUnifiedConfig(ctx context.Context, key *configv1.Con
 	if err != nil {
 		return nil, err
 	}
+	if err := checkUnifiedConfigGroupFile(ctx, tx, key); err != nil {
+		return nil, err
+	}
 	state, err := readUnifiedConfigState(ctx, tx, key, keyHash, true, false)
 	if err != nil {
 		return nil, err
@@ -176,6 +179,27 @@ func (s *stableStore) UpdateUnifiedConfig(ctx context.Context, key *configv1.Con
 		return nil, err
 	}
 	return &store.UnifiedConfigSnapshot{State: state, Cursor: cursor}, nil
+}
+
+// 持有 clock 时检查目录，避免解绑与保存草稿或发布交错。
+func checkUnifiedConfigGroupFile(ctx context.Context, tx *sql.Tx, key *configv1.ConfigKey) error {
+	var managed, bound, fileExists bool
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS(SELECT 1 FROM unified_config_group WHERE group_name=?),
+		EXISTS(SELECT 1 FROM unified_config_group_environment WHERE environment=? AND group_name=?),
+		EXISTS(SELECT 1 FROM unified_config_file_template WHERE key_hash=?)`,
+		key.Group, key.Environment, key.Group, configFileHash(&configv1.ConfigFileKey{Group: key.Group, Name: key.Name})).
+		Scan(&managed, &bound, &fileExists)
+	if err != nil {
+		return err
+	}
+	if managed && !bound {
+		return store.ErrConfigGroupEnvironmentAbsent
+	}
+	if managed && !fileExists {
+		return store.ErrConfigGroupFileMissing
+	}
+	return nil
 }
 
 // ReadUnifiedConfigEvents 从 after 之后重放，nil 从当前 epoch 的起点开始。

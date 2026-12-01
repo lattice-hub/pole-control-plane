@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, 'sessionDirty.ts'), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const mod = new Module('sessionDirty');
 mod._compile(code, 'sessionDirty.js');
-const { hasPendingEnvironmentDraft } = mod.exports;
+const { hasPendingEnvironmentDraft, boundEnvironmentEntries, mergeEnvironmentScope } = mod.exports;
 const definition = { content: 'same' };
 const saved = JSON.stringify(definition);
 const existing = { definition, saved, needsDraft: false };
@@ -24,4 +24,10 @@ assert.equal(compose(oldEntry.definition).content, 'QQ==', 'editor shows shared 
 assert.equal(hasPendingEnvironmentDraft([oldEntry], compose), true, 'old environment B must stay dirty');
 assert.equal(hasPendingEnvironmentDraft([{ ...oldEntry, saved: JSON.stringify(compose(oldDraft)) }], compose), false, 'after saving source A environment is clean');
 assert.equal(hasPendingEnvironmentDraft([{ definition: { engine: 'literal' }, saved: JSON.stringify({ engine: 'literal' }), needsDraft: false }], x => ({ ...x, content: '', format: '' })), false, 'omitted proto defaults compare equal');
-console.log('session dirty checks: 8 passed');
+const entries = { dev: existing, prod: missing };
+assert.equal(hasPendingEnvironmentDraft(boundEnvironmentEntries(entries, ['dev']), x => x), false, 'detached environment cannot block current scope');
+assert.equal(hasPendingEnvironmentDraft(boundEnvironmentEntries(entries, ['dev', 'prod']), x => x), true, 'rebinding restores pending draft');
+const captured = { environments: ['dev'], revision: '4', definition: { content: 'editing' } };
+assert.deepEqual(mergeEnvironmentScope(captured, { environments: ['dev', 'prod'], revision: '9', definition: { content: 'remote' } }),
+  { environments: ['dev', 'prod'], revision: '4', definition: { content: 'editing' } }, 'scope refresh preserves captured CAS and draft');
+console.log('session dirty checks: 11 passed');

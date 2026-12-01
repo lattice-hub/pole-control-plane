@@ -15,4 +15,7 @@ const response = await module.exports.getConfigFileTemplate(template.key, 'dev')
 assert.equal('@type' in response, false);
 await module.exports.saveConfigFileTemplate({ ...response, definition: template.definition }, response.revision);
 assert.deepEqual(calls[1].data, { template, expectedRevision: '2' });
+assert.equal(calls[1].opts, undefined);
+await module.exports.saveConfigFileTemplate({ ...response, definition: template.definition }, response.revision, '9007199254740993');
+assert.deepEqual(calls[2].opts, { params: { groupRevision: '9007199254740993' } });
 console.log('unified template response-to-save roundtrip passed');

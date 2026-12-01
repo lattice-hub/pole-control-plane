@@ -18,6 +18,8 @@ func TestConfigFileCASRollsBackOnConflict(t *testing.T) {
 	v := &configv1.ConfigFileTemplate{Key: key, Environments: []string{"a"}}
 	m.ExpectBegin()
 	m.ExpectQuery("SELECT kind FROM namespace").WithArgs("a").WillReturnRows(sqlmock.NewRows([]string{"kind"}).AddRow(0))
+	m.ExpectQuery("SELECT epoch, position FROM unified_config_clock").WithArgs(unifiedConfigScope).WillReturnRows(sqlmock.NewRows([]string{"epoch", "position"}).AddRow(testUnifiedEpoch, 0))
+	m.ExpectQuery("SELECT environment FROM unified_config_group_environment").WithArgs("g").WillReturnRows(sqlmock.NewRows([]string{"environment"}))
 	m.ExpectExec("INSERT INTO unified_config_file_template").WithArgs(sqlmock.AnyArg(), "g", "n", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 0))
 	m.ExpectQuery("SELECT revision,group_name,config_name").WithArgs(sqlmock.AnyArg()).WillReturnRows(sqlmock.NewRows([]string{"revision", "group_name", "config_name"}).AddRow(2, "g", "n"))
 	m.ExpectRollback()
@@ -41,7 +43,7 @@ func TestConfigFileSaveRejectsDeletedEnvironment(t *testing.T) {
 
 func TestConfigFileInventoryIncludesTemplateOnly(t *testing.T) {
 	s, m := newUnifiedSQLMock(t)
-	m.ExpectQuery("SELECT COUNT\\(\\*\\) FROM .*unified_config_state.*UNION.*unified_config_file_environment").WithArgs("stage", "stage").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	m.ExpectQuery("SELECT GREATEST\\(COUNT\\(\\*\\).*unified_config_state.*UNION.*unified_config_file_environment").WithArgs("stage", "stage").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	count, err := s.CountUnifiedConfigs(context.Background(), "stage")
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), count)
@@ -56,6 +58,7 @@ func TestConfigFileCreateRejectsDifferentConcurrentDraft(t *testing.T) {
 	m.ExpectBegin()
 	m.ExpectQuery("SELECT kind FROM namespace").WithArgs("a").WillReturnRows(sqlmock.NewRows([]string{"kind"}).AddRow(0))
 	m.ExpectQuery("SELECT epoch, position FROM unified_config_clock").WithArgs(unifiedConfigScope).WillReturnRows(sqlmock.NewRows([]string{"epoch", "position"}).AddRow(testUnifiedEpoch, 0))
+	m.ExpectQuery("SELECT environment FROM unified_config_group_environment").WithArgs("g").WillReturnRows(sqlmock.NewRows([]string{"environment"}))
 	m.ExpectExec("INSERT INTO unified_config_file_template").WithArgs(sqlmock.AnyArg(), "g", "n", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
 	m.ExpectQuery("SELECT revision,group_name,config_name").WithArgs(sqlmock.AnyArg()).WillReturnRows(sqlmock.NewRows([]string{"revision", "group_name", "config_name"}).AddRow(0, "g", "n"))
 	m.ExpectQuery("SELECT state FROM unified_config_state WHERE key_hash = \\? LOCK IN SHARE MODE").WithArgs(sqlmock.AnyArg()).WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow(payload))

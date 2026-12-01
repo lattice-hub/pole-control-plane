@@ -39,6 +39,7 @@ func (h *HTTPServer) GetUnifiedAccessServer(consoleEnabled bool, consoleInclude 
 		}
 	}
 	if readManagement {
+		ws.Route(unifiedPOST(ws, "/groups").To(groupHandler(h, h.listConfigGroups)))
 		ws.Route(unifiedPOST(ws, "/files").To(unifiedHandler(h, func() *configv1.ListConfigFilesRequest { return &configv1.ListConfigFilesRequest{} }, func(ctx context.Context, req *configv1.ListConfigFilesRequest) *apimodel.Response {
 			return h.unifiedService.ListFiles(ctx, req)
 		})))
@@ -50,9 +51,9 @@ func (h *HTTPServer) GetUnifiedAccessServer(consoleEnabled bool, consoleInclude 
 		})))
 	}
 	if writeManagement {
-		ws.Route(unifiedPOST(ws, "/file-template-draft").To(unifiedHandler(h, func() *configv1.SaveFileTemplateRequest { return &configv1.SaveFileTemplateRequest{} }, func(ctx context.Context, req *configv1.SaveFileTemplateRequest) *apimodel.Response {
-			return h.unifiedService.SaveFileTemplate(ctx, req)
-		})))
+		ws.Route(unifiedPOST(ws, "/group-save").To(groupHandler(h, h.saveConfigGroup)))
+		ws.Route(unifiedPOST(ws, "/group-delete").To(groupHandler(h, h.deleteConfigGroup)))
+		ws.Route(unifiedPOST(ws, "/file-template-draft").To(h.saveConfigFileTemplate))
 		ws.Route(unifiedPOST(ws, "/draft").To(unifiedHandler(h, func() *configv1.SaveDraftRequest { return &configv1.SaveDraftRequest{} }, func(ctx context.Context, req *configv1.SaveDraftRequest) *apimodel.Response {
 			return h.unifiedService.SaveDraft(ctx, req)
 		})))
@@ -84,6 +85,14 @@ func (h *HTTPServer) GetUnifiedAccessServer(consoleEnabled bool, consoleInclude 
 	return ws
 }
 
+func (h *HTTPServer) saveConfigFileTemplate(req *restful.Request, rsp *restful.Response) {
+	groupRevision := req.QueryParameter("groupRevision")
+	unifiedHandler(h, func() *configv1.SaveFileTemplateRequest { return &configv1.SaveFileTemplateRequest{} },
+		func(ctx context.Context, input *configv1.SaveFileTemplateRequest) *apimodel.Response {
+			return h.unifiedService.SaveFileTemplateAtGroupRevision(ctx, input, groupRevision)
+		})(req, rsp)
+}
+
 func unifiedPOST(ws *restful.WebService, path string) *restful.RouteBuilder {
 	return ws.POST(path).Consumes(restful.MIME_JSON).Produces(restful.MIME_JSON)
 }
@@ -111,15 +120,19 @@ func unifiedHandler[T proto.Message](h *HTTPServer, request func() T, invoke fun
 			return
 		}
 		// 旧 Staffname 是客户端声明值，不能进入统一配置的认证与审计上下文。
-		req.Request = req.Request.Clone(req.Request.Context())
-		req.Request.Header.Del("Staffname")
-		handler := httpcommon.Handler{Request: req, Response: rsp}
-		result := invoke(handler.ParseHeaderContext(), parsed)
+		result := invoke(unifiedContext(req, rsp), parsed)
 		if result == nil {
 			result = unifiedFailure(apimodel.Code_ConfigUnavailable, "unified configuration is unavailable")
 		}
 		writeUnified(req, rsp, result, unifiedHTTPStatus(result.GetCode()))
 	}
+}
+
+func unifiedContext(req *restful.Request, rsp *restful.Response) context.Context {
+	req.Request = req.Request.Clone(req.Request.Context())
+	req.Request.Header.Del("Staffname")
+	handler := httpcommon.Handler{Request: req, Response: rsp}
+	return handler.ParseHeaderContext()
 }
 
 func unifiedFailure(code apimodel.Code, info string) *apimodel.Response {

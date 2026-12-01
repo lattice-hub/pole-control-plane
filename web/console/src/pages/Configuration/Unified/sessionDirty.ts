@@ -4,6 +4,16 @@ export interface DirtyEntry {
   needsDraft: boolean;
 }
 
+/** 环境范围来自最新服务端结果，编辑开始时的正文和 revision 保留以执行 CAS。 */
+export function mergeEnvironmentScope<T extends { environments: string[] }>(captured: T, remote: { environments: string[] }): T {
+  return { ...captured, environments: [...remote.environments] };
+}
+
+export function boundEnvironmentEntries(entries: Record<string, DirtyEntry>, environments: string[]): DirtyEntry[] {
+  const bound = new Set(environments);
+  return Object.entries(entries).filter(([environment]) => bound.has(environment)).map(([, entry]) => entry);
+}
+
 function normalize(definition: unknown): unknown {
   if (!definition || typeof definition !== 'object' || Array.isArray(definition)) return definition;
   const value = definition as Record<string, unknown>;

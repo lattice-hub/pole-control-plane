@@ -63,6 +63,11 @@ func expectUnifiedHeader(t *testing.T, mock sqlmock.Sqlmock, state *store.Unifie
 	// 有序期望固定 namespace → clock → state 锁序。
 	mock.ExpectQuery(regexp.QuoteMeta(clockQuery)).WithArgs(unifiedConfigScope).
 		WillReturnRows(sqlmock.NewRows([]string{"epoch", "position"}).AddRow(testUnifiedEpoch, position))
+	if lock {
+		key := testUnifiedKey()
+		mock.ExpectQuery("SELECT EXISTS.*FROM unified_config_group").WithArgs(key.Group, key.Environment, key.Group, sqlmock.AnyArg()).
+			WillReturnRows(sqlmock.NewRows([]string{"managed", "bound", "file_exists"}).AddRow(false, false, false))
+	}
 	query := mock.ExpectQuery(regexp.QuoteMeta(stateQuery)).WithArgs(sqlmock.AnyArg())
 	if state == nil {
 		query.WillReturnError(sql.ErrNoRows)
@@ -367,7 +372,7 @@ func TestUnifiedConfigRotateEpochIsAtomicAndRandom(t *testing.T) {
 
 func TestUnifiedConfigSchemaIsAdditiveAndPreservesEpoch(t *testing.T) {
 	s, mock := newUnifiedSQLMock(t)
-	for _, table := range []string{"unified_config_file_template", "unified_config_file_environment", "unified_config_state", "unified_config_clock", "unified_config_event", "unified_config_release"} {
+	for _, table := range []string{"unified_config_file_template", "unified_config_file_environment", "unified_config_state", "unified_config_clock", "unified_config_event", "unified_config_release", "unified_config_group", "unified_config_group_environment"} {
 		mock.ExpectExec("CREATE TABLE IF NOT EXISTS " + table).WillReturnResult(sqlmock.NewResult(0, 0))
 	}
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO unified_config_clock (scope, epoch, position) VALUES (?, ?, 0)

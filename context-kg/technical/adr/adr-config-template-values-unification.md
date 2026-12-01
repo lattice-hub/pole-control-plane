@@ -5,7 +5,7 @@ description: 统一发布完整配置定义，原生 Discover 下发模板与有
 status: stable
 tags: [adr, config, template, compatibility, apollo, nacos, consul]
 links: [config-six-match, config-center, config-protocol-compatibility-baseline, terminology]
-updated: 2026-11-05
+updated: 2026-11-29
 sources:
   - resource: ../../../../specification/CONFIG.md
     title: 最新统一配置 v1 合同
@@ -227,6 +227,16 @@ Consul 适配器默认不部署。需要显式加入 API Server 配置并打开 
 ### 正式登录页面验收进展（2026-11-06）
 
 此前隔离身份浏览器与 revision15 候选记录保留为当时证据。本轮已在真实登录的 `lattice-hub.localhost` 正式页面验证跨环境局部失败与恢复、真实 Preview、两环境正式发布、多个灰度并存、正常发布保留灰度、历史回滚及原子晋升；六匹配的正反和缺键边界通过真实 Preview。详见[浏览器验收](../../quality/testcases/console-orbstack-browser-acceptance.md)和[六匹配用例](../../quality/testcases/config-six-match.md)。这不证明外部 SDK 实际消费；最终镜像 `config-formal-20261106-f` 已部署Helm revision18并完成真实页面发布回归；临时文件及业务环境已精确清理。历史复制在共享字段不一致时明确拒绝，防止当前共享模板静默覆盖历史定义；相同共享字段可复制环境取值，回滚查全量active正式ID后执行CAS。
+
+## 配置分组与环境绑定（2026-11-29）
+
+配置分组是逻辑资源，以组名标识，单独维护描述、业务环境集合和 CAS 修订。控制台的「配置分组」入口可创建、编辑与删除空分组。控制台创建文件时选定分组，模板的目录和可编辑环境从组关联实时计算。新增关联使现有组内模板出现在该环境。用户可在该环境保存取值草稿并显式发布。环境内存在草稿或发布历史时拒绝解绑。
+
+MySQL 新增 `unified_config_group` 和 `unified_config_group_environment`。分组变更、共享模板写入和环境聚合写入使用相同的配置时钟锁。绑定环境加 Namespace 共享锁，和环境删除的排他锁互斥。只要环境仍有关联分组，环境删除就会被阻止，资源统计仍按文件计数。运行时环境键继续使用 `ConfigKey(environment,group,name)`。受管组仅允许在已绑定环境为目录中已有的文件写入聚合。
+
+新增 Console JSON 管理动作 `POST /config/v1/groups`（环境 Inspect 与按组名分页）、`group-save` 和 `group-delete`（新旧绑定环境 Manage 与 UUID 修订校验）。删除请求携带列表环境进行首轮授权。控制台创建文件时通过 `file-template-draft?groupRevision=<revision>` 一并校验组修订，防止使用已删除或同名重建的分组。模板响应中的 `environments` 返回当前组范围。已有文件级 API 请求体和客户端协议继续兼容。
+
+历史配置继续读取文件原有环境绑定。显式创建同名分组可接管历史文件，所选范围必须覆盖全部既有环境，每个文件须有共享模板。接管后文件按新分组绑定展示，原环境草稿和发布历史继续保留。
 
 ## 相关页面
 

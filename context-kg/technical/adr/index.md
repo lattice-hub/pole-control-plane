@@ -5,7 +5,7 @@
 - [ADR：配置中心多灰度发布与 spec 契约适配](adr-config-gray-release-spec-contract.md) - 配置中心多灰度发布与 specification 契约适配。
 - [ADR：配置模板与环境组合版本客户端渲染](adr-config-template-client-rendering.md) - 模板与 Value 原子环境版本及客户端渲染。
 - [ADR：配置模板标签与敏感 Value 加密](adr-config-template-labels-sensitive-values.md) - 模板目录标签与逐参数 Value 加密存储。
-- [ADR：配置中心统一模板与 values 及多协议兼容](adr-config-template-values-unification.md) - 统一定义发布、原生本地渲染、唯一 Discover、多灰度、事务存储及只读兼容 profile；记录实现和剩余验收。
+- [ADR：配置中心统一模板与 values 及多协议兼容](adr-config-template-values-unification.md) - 分组环境继承、统一定义发布、原生本地渲染、多灰度、事务存储和只读兼容 profile。
 - [ADR：Console Agent 资源变更工作台](adr-console-agent-resource-workbench.md) - Pole Agent 真实 LLM/MCP 运行时与资源确认待发布。
 - [Console Fluent UI v9 设计系统迁移](adr-console-fluent-ui-design-system.md) - Console Fluent UI v9 设计系统与复合查询交互规范。
 - [Console、Limiter 源码归属与前端嵌入制品](adr-console-limiter-source-layout-and-embedded-web.md) - Console/Limiter 源码归属与前端嵌入制品。

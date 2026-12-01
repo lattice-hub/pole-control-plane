@@ -52,8 +52,8 @@ export function parseConfigDefinition(source: string): ConfigDefinition {
 }
 
 const TYPE_PREFIX = 'type.googleapis.com/pole.config.v1.';
-async function request<T>(action: string, data: object, type: string): Promise<T> {
-  const response = await apiRequest<T & { '@type'?: string }>({ action: `/config/v1/${action}`, data });
+async function request<T>(action: string, data: object, type: string, params?: Record<string, string>): Promise<T> {
+  const response = await apiRequest<T & { '@type'?: string }>({ action: `/config/v1/${action}`, data, ...(params ? { opts: { params } } : {}) });
   if (!response || response['@type'] !== TYPE_PREFIX + type) {
     throw new Error(`配置接口返回了非预期数据类型：${response?.['@type'] || '空'}`);
   }
@@ -88,6 +88,29 @@ export const offlineConfig = (key: ConfigKey, expectedReleaseSetRevision: string
 
 
 export interface ConfigFileKey { group: string; name: string }
+export interface ConfigGroup { name: string; description?: string; environments: string[]; revision: string }
+export interface ConfigGroupList { items?: ConfigGroup[]; nextAfter?: string }
+export const listConfigGroups = (environment: string, after = '') =>
+  apiRequest<ConfigGroupList>({ action: '/config/v1/groups', data: { environment, after } });
+export const saveConfigGroup = (group: Omit<ConfigGroup, 'revision'> & { revision?: string }, expectedRevision = '') =>
+  apiRequest<ConfigGroup>({ action: '/config/v1/group-save', data: { group, expectedRevision } });
+export const deleteConfigGroup = (name: string, expectedRevision: string, environment: string) =>
+  apiRequest<unknown>({ action: '/config/v1/group-delete', data: { name, expectedRevision, environment } });
+
+/** 下拉选择必须遍历所有页；游标异常时报告错误而不显示不完整的分组列表。 */
+export async function listAllConfigGroups(environment: string): Promise<ConfigGroup[]> {
+  const result: ConfigGroup[] = [];
+  const seen = new Set<string>();
+  let after = '';
+  do {
+    const page = await listConfigGroups(environment, after);
+    result.push(...(page.items || []));
+    after = page.nextAfter || '';
+    if (after && seen.has(after)) throw new Error('配置分组分页游标重复，请重新加载');
+    if (after) seen.add(after);
+  } while (after);
+  return result;
+}
 export interface ConfigFileTemplate { key: ConfigFileKey; definition: ConfigDefinition; environments: string[]; revision: string; description?: string }
 export interface ConfigFileSummary { key: ConfigFileKey; environment: string; description?: string; hasSharedTemplate?: boolean; hasDraft?: boolean; hasActiveRelease?: boolean; offline?: boolean; draftRevision?: string }
 export interface ConfigFileList { items?: ConfigFileSummary[]; nextPageToken?: string }
@@ -95,8 +118,9 @@ export const listConfigFiles = (environment: string, group = '', query = '', pag
   request<ConfigFileList>('files', { environment, group, query, pageSize: 50, pageToken }, 'ConfigFileList');
 export const getConfigFileTemplate = (key: ConfigFileKey, environment: string) =>
   request<ConfigFileTemplate>('file-template', { key, environment }, 'ConfigFileTemplate');
-export const saveConfigFileTemplate = (template: ConfigFileTemplate, expectedRevision: string) =>
-  request<ConfigFileTemplate>('file-template-draft', { template, expectedRevision }, 'ConfigFileTemplate');
+export const saveConfigFileTemplate = (template: ConfigFileTemplate, expectedRevision: string, groupRevision?: string) =>
+  request<ConfigFileTemplate>('file-template-draft', { template, expectedRevision }, 'ConfigFileTemplate',
+    groupRevision ? { groupRevision } : undefined);
 export const isConfigNotFound = (error: unknown) => Boolean(error && typeof error === 'object' && 'code' in error && error.code === 404202);
 export const isConfigConflict = (error: unknown) => Boolean(error && typeof error === 'object' && 'code' in error && error.code === 409000);
 /** 使用真实 Preview 的 ValueRule 匹配器测试受众；不保存、不发布测试定义。 */
