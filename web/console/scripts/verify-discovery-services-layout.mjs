@@ -6,6 +6,9 @@ const root = process.cwd();
 const files = {
   servicesIndex: 'src/pages/Discovery/Services/index.tsx',
   servicesTable: 'src/pages/Discovery/Services/services.tsx',
+  scopedServices: 'src/pages/Discovery/Services/SystemNamespaceServices.tsx',
+  editorDrawer: 'src/components/EditorDrawer/index.tsx',
+  fluent: 'src/components/Fluent/index.tsx',
   serviceEditor: 'src/pages/Discovery/Services/ServiceEditor.tsx',
   serviceForm: 'src/pages/Discovery/Services/ServiceForm.tsx',
   instanceService: 'src/services/instance.ts',
@@ -35,6 +38,9 @@ const sources = Object.fromEntries(
 
 const index = sources.servicesIndex;
 const services = sources.servicesTable;
+const scopedServices = sources.scopedServices;
+const editorDrawer = sources.editorDrawer;
+const fluent = sources.fluent;
 const serviceEditor = sources.serviceEditor;
 const serviceForm = sources.serviceForm;
 const instanceService = sources.instanceService;
@@ -54,23 +60,24 @@ const style = sources.serviceStyle.replace(
 const namespaceIndex = sources.namespaceIndex;
 const namespaceStyle = sources.namespaceStyle;
 
-for (const anchor of [
-  '注册发现 / 服务实例',
-  '注册发现',
-  'serviceTableRef',
-  '新建服务',
-]) {
-  assert.match(index, new RegExp(anchor), `注册发现页必须保留并接通 ${anchor}`);
-}
-
-assert.match(index, /<ResourceHeader[\s\S]*eyebrow="注册发现 \/ 服务实例"[\s\S]*actions=\{\(/,
-  '注册发现页头必须使用统一 ResourceHeader，并在右侧提供操作区');
-assert.match(index, /<Button shape="square" variant="outline" onClick=\{refreshServices\}>/,
-  '注册发现页头必须提供服务列表刷新按钮');
-assert.match(index, /<Button theme="primary" icon=\{<AddIcon \/>\} onClick=\{createService\}>新建服务<\/Button>/,
-  '注册发现页头必须只提供新建服务按钮');
-assert.match(index, /<section className=\{style\.serviceWorkspace\}>[\s\S]*<ServicesTable ref=\{serviceTableRef\} \/>/,
-  '注册发现首页必须直接展示服务列表工作台');
+const getToolbar = source => source.match(/^([ \t]*)<ResourceToolbar\b.*?^\1\/>/ms)?.[0] ?? '';
+const serviceHeader = index.match(/<ResourceHeader\b.*?\/>/s)?.[0].replace(/\s+/g, ' ') ?? '';
+assert.match(serviceHeader, /density="compact"\s+placement="app-header"/,
+  '服务页必须在应用顶栏展示紧凑的资源标题');
+assert.ok(serviceHeader.includes("eyebrow={systemNamespace ? '注册发现 / 系统空间' : businessNamespace ? '注册发现 / 业务环境' : '注册发现 / 逻辑服务'}"),
+  '注册发现路径必须按系统空间、业务环境和逻辑服务区分');
+assert.ok(serviceHeader.includes("title={systemNamespace ? `${systemNamespace} 系统服务` : businessNamespace ? `${businessNamespace} 环境服务` : '服务'}"),
+  '服务页标题必须带上对应的系统空间或业务环境，逻辑服务首页显示“服务”');
+assert.doesNotMatch(index, /\bactions=|serviceTableRef/,
+  '刷新和新建应由列表工具栏负责，不能回到应用顶栏');
+assert.match(index, /systemNamespace = searchParams\.get\('scope'\) === 'system'\s*\? searchParams\.get\('namespace'\) \|\| 'pole-system'\s*: ''/,
+  '系统空间必须显式指定 scope，并在缺少名称时使用 pole-system');
+assert.match(index, /businessNamespace = systemNamespace \? '' : searchParams\.get\('namespace'\) \|\| ''/,
+  '系统空间不能进入业务环境分支');
+assert.match(index, /initialTab = systemNamespace\s*\? 'system'\s*: searchParams\.get\('view'\) === 'unbound' \? 'unbound' : 'logical'/,
+  '服务首页应按路由选择系统服务、未关联环境服务或默认逻辑服务');
+assert.match(index, /<section className=\{style\.serviceWorkspace\}>\s*\{businessNamespace\s*\? <SystemNamespaceServices namespace=\{businessNamespace\} system=\{false\} \/>\s*: <ServicesTable initialTab=\{initialTab\} systemNamespace=\{systemNamespace \|\| 'pole-system'\}/,
+  '业务环境必须限定当前空间，其他入口由服务清单接收初始页签和系统空间');
 assert.doesNotMatch(index, /Service Registry \/ Discovery/,
   '注册发现页头不能继续使用英文 eyebrow');
 assert.doesNotMatch(index, /ServiceAliasTable|aliasTableRef|activeTab|TabPanel|<Tabs|新建别名/,
@@ -80,14 +87,14 @@ assert.doesNotMatch(style, /\.registryTabs|\.tabContent/,
   '服务页样式不应再保留顶层服务/别名 Tabs 容器样式');
 assert.match(style, /\.page[\s\S]*height: calc\(100vh - 113px\)[\s\S]*overflow: hidden/,
   '注册发现服务页必须固定在当前视区内，避免整个页面跟随表格行滚动');
-assert.match(style, /\.serviceWorkspace[\s\S]*margin-top: 24px/,
-  '服务列表应作为注册发现首页唯一工作区直接承接页头');
+assert.match(style, /\.serviceWorkspace\s*\{[^}]*margin-top: 14px/,
+  '服务列表工作区必须与首次接入引导保持紧凑间距');
 assert.match(style, /\.serviceForm[\s\S]*:global\(\.fui-Input\),[\s\S]*:global\(\.fui-Combobox\)[\s\S]*width: min\(640px, 100%\)/,
   '服务详情页内编辑态输入框必须占满字段区域，不能使用 Fluent 默认窄宽度');
 assert.match(style, /\.serviceWorkspace[\s\S]*flex: 1 1 auto[\s\S]*min-height: 0/,
   '服务列表工作区必须建立可收缩高度链，才能把滚动交给表格内部');
-assert.match(style, /\.workspace[\s\S]*gap: 28px/,
-  '服务指标条和列表区必须用父级 gap 明确分开');
+assert.match(style, /\.workspace\s*\{[^}]*gap: 10px/,
+  '服务指标条、页签和清单之间必须保留紧凑间距');
 assert.match(style, /\.workspace[\s\S]*flex: 1 1 auto[\s\S]*min-height: 0/,
   '服务列表根工作区必须继承可用高度并允许内部表格收缩滚动');
 assert.match(style, /\.embeddedWorkspace[\s\S]*display: grid[\s\S]*gap: 14px/,
@@ -118,16 +125,22 @@ assert.match(style, /\.aliasReadonlyValue[\s\S]*background: var\(--app-surface-s
   '服务别名抽屉内目标服务必须作为只读信息展示，不应伪装成可切换输入');
 assert.match(style, /\.aliasDrawer[\s\S]*:global\(\.fui-DrawerBody\)[\s\S]*overflow-y: auto/,
   '服务别名抽屉内部应自行滚动，避免把滚动交给页面');
-assert.match(serviceEditor, /header="创建服务"[\s\S]*<ServiceForm[\s\S]*mode="create"/,
+assert.match(serviceEditor, /<EditorDrawer[\s\S]*title="创建服务"[\s\S]*\{visible && <ServiceForm\s+ref=\{formRef\}\s+mode="create"\s+service=\{null\}/,
   'ServiceEditor 只能作为创建服务弹窗容器，不能再承载已有服务查看或编辑');
 assert.doesNotMatch(serviceEditor, /服务详情|编辑服务|setEditable|footer=\{op === 'view'/,
   '已有服务查看/编辑不能继续塞进 ServiceEditor Drawer');
-assert.match(services, /const openServiceDetail = \(row\?: TableRowData, edit = false\)[\s\S]*params\.set\('mode', 'edit'\)[\s\S]*navigate\(`instance\?\$\{params\.toString\(\)\}`\)/,
-  '服务列表必须统一跳转到详情页，并用 mode=edit 表达详情页内编辑态');
-assert.match(services, /case 'view':[\s\S]*openServiceDetail\(row, true\);/,
-  '服务列表操作列的查看编辑入口必须进入详情页编辑态');
-assert.doesNotMatch(services, /case 'view':[\s\S]*setEditorState[\s\S]*mode: op/s,
-  '服务列表查看入口不能再打开 ServiceEditor 抽屉');
+for (const [columns, target, action] of [
+  [services.match(/const logicalColumns = \[.*?\n\s*\]/s)?.[0], 'detail?id=${encodeURIComponent(row.id)}', '查看'],
+  [services.match(/const unboundColumns = \[.*?\n\s*\]/s)?.[0], 'instance?namespace=${encodeURIComponent(row.namespace)}&service=${encodeURIComponent(row.name)}', '进入环境'],
+]) {
+  const click = `onClick={() => navigate(\`${target}\`)}`;
+  const link = columns?.match(/<ResourceNameLink\b.*?\/>/s)?.[0] ?? '';
+  assert.ok(link.includes('name={row.name}') && link.includes(click),
+    `服务名称必须跳转到对应详情 ${target}`);
+  assert.ok(columns.includes(`${click}>${action}</Button>`), `“${action}”必须与服务名称使用相同的详情链接`);
+}
+assert.doesNotMatch(services, /<ServiceEditor\s+op="(?:edit|view)"|查看 \/ 编辑/,
+  '查看已有服务必须进入详情页，不能误用创建抽屉或暗示支持编辑逻辑服务');
 assert.match(serviceInstance, /const editMode = urlParams\.get\('mode'\) === 'edit'/,
   '服务详情页路由必须识别 mode=edit 参数');
 assert.match(serviceInstance, /initialEdit=\{editMode\}/,
@@ -156,8 +169,8 @@ assert.match(style, /\.metricRail[\s\S]*flex: 0 0 auto/,
   '服务指标条必须固定在表格滚动区之外');
 assert.match(style, /\.metricValue[\s\S]*display: flex[\s\S]*align-items: baseline[\s\S]*gap: 3px/,
   '服务指标条健康实例数值必须保持单行基线对齐，避免被 span block 样式拆成竖排');
-assert.match(style, /\.listSection[\s\S]*display: flex[\s\S]*flex: 1 1 auto[\s\S]*flex-direction: column[\s\S]*gap: 14px[\s\S]*min-height: 0/,
-  '服务列表标题筛选区和表格必须归入可收缩的单独列表区块');
+assert.match(style, /\.listSection\s*\{[^}]*display: flex[^}]*flex: 1 1 auto[^}]*flex-direction: column[^}]*gap: 0;[^}]*min-height: 0/,
+  '服务清单必须能随视口收缩，避免与工具栏的间距叠加');
 assert.match(style, /\.filterBar[\s\S]*flex: 0 0 auto/,
   '服务列表筛选栏必须固定在表格滚动区之外');
 assert.match(style, /\.filterInput[\s\S]*width: 220px/,
@@ -178,8 +191,10 @@ assert.match(style, /\.serviceTableSurface[\s\S]*:global\(\.fluent-table-shell\)
   '服务清单 TDesign 表格必须参与内部 flex 高度分配');
 assert.match(style, /\.serviceTableSurface[\s\S]*:global\(\.fluent-table-scroll\)[\s\S]*flex: 1 1 auto[\s\S]*min-height: 0[\s\S]*overflow: auto[\s\S]*overscroll-behavior: contain/,
   '服务清单必须把纵向滚动挂到 fluent-table-scroll，并阻止滚动链传到页面');
-assert.match(style, /\.tableSurface[\s\S]*:global\(\.fluent-table-shell th\)[\s\S]*padding: 14px/,
-  '服务表头密度应与命名空间页一致');
+for (const cell of ['th', 'td']) {
+  assert.match(style, new RegExp(`\\.fluent-table-shell ${cell}\\)\\s*\\{[^}]*padding: 10px 14px`),
+    '服务表头与内容必须使用统一的紧凑内边距');
+}
 assert.match(style, /\.healthTrack\b/,
   '服务健康列应采用与命名空间页同类的健康进度条');
 assert.match(style, /\.actionCell\b/,
@@ -192,10 +207,15 @@ assert.match(style, /\.serviceDrawerContent[\s\S]*gap: 22px/,
   '创建服务抽屉分段之间必须保留稳定间距');
 assert.match(style, /\.serviceFormSection[\s\S]*> div\[id\^="in"\][\s\S]*margin-bottom: 18px[\s\S]*> div\[id\^="in"\]:last-child[\s\S]*margin-bottom: 0/,
   '创建服务抽屉连续输入字段必须通过锚点 wrapper 保持纵向间距');
-assert.match(style, /\.serviceFormSectionTitle[\s\S]*&::before[\s\S]*background: #0052d9[\s\S]*&::after[\s\S]*background: var\(--app-border-subtle\)/,
-  '创建服务抽屉分段标题必须使用竖色条和发丝线');
-assert.match(style, /\.nameMeta[\s\S]*margin-left: 104px[\s\S]*justify-content: space-between/,
+const sectionTitle = style.match(/\.serviceFormSectionTitle\s*\{.*?\n\}/s)?.[0] ?? '';
+assert.match(sectionTitle, /&::before\s*\{[^}]*background: var\(--app-brand-foreground\)/,
+  '创建服务抽屉分段标题必须使用主题色竖条');
+assert.match(sectionTitle, /&::after\s*\{[^}]*height: 1px;[^}]*background: var\(--app-border-subtle\)/,
+  '创建服务抽屉分段标题必须保留发丝线');
+assert.match(style, /\.nameMeta\s*\{[^}]*display:\s*flex;[^}]*justify-content:\s*space-between;[^}]*margin-left:\s*0;[^}]*margin-top:\s*6px;/,
   '服务名称计数和不可修改提示必须对齐输入控件列');
+assert.match(style, /\.inlineError\s*\{[^}]*margin:\s*0;/,
+  '纵向服务表单内联错误不能保留横向表单缩进');
 assert.match(style, /\.readonlyField[\s\S]*min-height: 32px[\s\S]*color: var\(--app-text\)[\s\S]*line-height: 32px/,
   '服务查看态字段必须是无边框正常文本，不应显示 disabled 输入框背景和边框');
 assert.doesNotMatch(style, /\.serviceView|\.viewSection|\.viewGrid|\.viewField|\.viewLabel|\.viewValue|\.labelList/,
@@ -203,44 +223,69 @@ assert.doesNotMatch(style, /\.serviceView|\.viewSection|\.viewGrid|\.viewField|\
 assert.doesNotMatch(style, /\.serviceLabelEditor|\.labelEditorHeader|\.labelEditorRowError|\.tagsEmpty|\.labelEditorFooter/,
   '创建服务抽屉不能再维护私有标签编辑器样式，必须复用统一 LabelInput');
 
-assert.match(services, /export interface ServicesTableHandle/,
-  '服务列表必须向页头暴露刷新和新建动作');
-assert.match(services, /React\.forwardRef<ServicesTableHandle/,
-  '服务列表必须使用 forwardRef 接通页头操作');
-assert.match(services, /React\.useImperativeHandle\(ref,[\s\S]*refreshTable\(page, limit, query\)[\s\S]*operateService\('create'\)/,
-  '服务列表页头动作必须复用当前筛选和创建逻辑');
-assert.match(services, /dispatch\(listAllNamespaces\(\)\)/,
-  '服务列表必须加载命名空间选项用于筛选');
-assert.match(services, /namespace: nextQuery\.namespace \|\| undefined/,
-  '服务列表查询必须带命名空间筛选参数');
-assert.match(services, /<strong id="stSvc">[\s\S]*<strong id="stNs">[\s\S]*id="stHealthy"[\s\S]*id="stInst"/,
-  '服务统计必须提供 stSvc/stNs/stHealthy/stInst 锚点');
-assert.match(services, /<span>服务数<\/span>[\s\S]*<span>命名空间<\/span>[\s\S]*<span>健康实例<\/span>/,
-  '服务指标条标题必须使用中文文案');
+assert.match(services, /<Tabs className=\{style\.workspaceTabs\} value=\{activeTab\} onChange=\{changeTab\}>[\s\S]*?value="logical" label="逻辑服务"[\s\S]*?value="unbound" label=\{`未关联环境服务[\s\S]*?value="system" label="系统服务"/,
+  '服务工作区必须通过页签切换逻辑服务、未关联环境服务和系统服务');
+assert.match(services, /activeTab === 'system' \? \(\s*<SystemNamespaceServices namespace=\{systemNamespace\} \/>/,
+  '系统服务页签必须使用选中的系统空间');
+assert.match(scopedServices, /SystemNamespaceServices\(\{ namespace, system = true \}/,
+  '未显式指定业务环境时必须按系统空间处理');
+assert.match(scopedServices, /describeServices\(\{\s*namespace,\s*name: keyword \|\| undefined,/,
+  '系统和业务环境的服务查询必须同时传入当前空间和搜索条件');
+assert.match(scopedServices, /!system && <Button[^>]*onClick=\{\(\) => setCreatorVisit\(visit\)\}>新建环境服务/,
+  '新建环境服务入口只能在业务环境显示');
+assert.match(scopedServices, /!system && <ServiceEditor\b[^>]*visible=\{creatorVisit === visit\} fixedNamespace=\{namespace\}/,
+  '只有业务环境允许在当前空间创建服务，且不能改变目标环境');
+assert.match(serviceEditor, /<ServiceForm\b[^>]*fixedNamespace=\{fixedNamespace\}/,
+  '创建服务抽屉必须将指定环境传给表单');
+assert.match(services, /activeTab !== 'system' && \(\s*<section className=\{style\.metricRail\}>/,
+  '逻辑服务统计不能出现在系统服务页签');
+for (const [label, value] of [
+  ['逻辑服务', 'logicalTotal'],
+  ['环境服务', 'metrics.environments'],
+  ['健康实例', '`${metrics.healthy}/${metrics.total}`'],
+]) {
+  assert.ok(services.includes(`<span>${label}</span><strong>{!hasLoaded || loadError ? '—' : ${value}}</strong>`),
+    `“${label}”必须显示对应统计，未加载或加载失败时显示占位符`);
+}
 assert.doesNotMatch(services, />Services<|>Namespaces<|>Healthy Instances</,
   '服务指标条不能继续混用英文标题');
-assert.match(services, /<strong className=\{style\.metricValue\}>[\s\S]*<b id="stHealthy">\{metric\.healthy\}<\/b>[\s\S]*\/[\s\S]*<b id="stInst">\{metric\.instances\}<\/b>/,
-  '健康实例统计必须保留 stHealthy/stInst 锚点，并用非 span 单行结构展示');
-assert.match(services, /<span id="listCount">/,
-  '服务清单显示条数必须提供 listCount 锚点');
-assert.match(services, /<QueryComposer[\s\S]*keywordPlaceholder="服务名"[\s\S]*key: 'namespace'[\s\S]*placeholder: '全部命名空间'/,
-  '服务列表必须通过统一复合查询组件提供服务名和命名空间筛选');
-assert.match(services, /<section id="tbody" className=\{`\$\{style\.tableSurface\} \$\{style\.serviceTableSurface\}`\}>/,
-  '服务表格主体必须提供 tbody 锚点并保持内部滚动 surface');
-assert.match(services, /<section className=\{style\.metricRail\}[\s\S]*<section className=\{style\.listSection\}>[\s\S]*<ResourceToolbar[\s\S]*<section id="tbody" className=\{`\$\{style\.tableSurface\} \$\{style\.serviceTableSurface\}`\}>/,
-  '服务指标条必须和服务列表表格分成两个相邻区块');
-assert.doesNotMatch(services, /<Tooltip content=\{t\('common\.refresh'\)\}>/,
-  '服务列表工具栏不应再重复放刷新按钮');
-assert.doesNotMatch(services, /onClick=\{\(\) => operateService\('create'\)\}>\{t\('common\.add'\)\}/,
-  '服务列表工具栏不应再重复放新建按钮');
-assert.match(services, /keywordPlaceholder="服务名"/,
-  '服务列表筛选输入应使用命名空间页同类短 placeholder');
-assert.match(services, /<QueryComposer[\s\S]*onSubmit=\{submitFilter\}[\s\S]*onReset=\{resetFilter\}/,
-  '服务列表筛选区必须把查询和重置动作接入统一复合查询组件');
-assert.match(services, /size=\{"large"\}/,
-  '服务表格密度必须对齐命名空间页');
-assert.match(services, /tableLayout=(\{"fixed"\}|"fixed")/,
-  '服务表格布局必须对齐命名空间页');
+
+const toolbar = getToolbar(services);
+assert.match(services, /currentTotal = activeTab === 'logical' \? logicalTotal : unboundTotal/,
+  '工具栏和分页必须使用当前页签的总数');
+assert.match(services, /currentData = activeTab === 'logical' \? logicalServices : unboundServices/,
+  '表格和查询建议必须使用当前页签的数据');
+assert.match(toolbar, /density="compact"\s+title=\{activeTab === 'logical' \? '逻辑服务清单' : '未关联环境服务'\}/,
+  '清单工具栏必须紧凑显示当前页签的标题');
+assert.match(toolbar, /count=\{loading \? '正在同步列表' : loadError \? '加载失败' : `共 \$\{currentTotal\} 条`\}/,
+  '清单条数必须区分加载中、失败和实际总数');
+assert.match(toolbar, /<QueryComposer\s+keyword=\{keyword\}\s+keywordPlaceholder=\{activeTab === 'logical' \? '搜索逻辑服务' : '搜索运行时服务'\}/,
+  '统一查询框必须跟随当前页签切换查询提示');
+assert.match(toolbar, /onSubmit=\{\(\{ keyword: nextKeyword \}\) => \{[^}]*setPage\(1\)\s*void refresh\(1, nextKeyword\)/,
+  '查询必须携带新关键字并从第一页加载');
+assert.match(toolbar, /onReset=\{\(\) => \{[^}]*setKeyword\(''\)\s*setPage\(1\)\s*void refresh\(1, ''\)/,
+  '重置必须清空关键字并重新加载第一页');
+assert.match(toolbar, /<Tooltip content="刷新服务列表">\s*<Button[^>]*onClick=\{\(\) => void refresh\(page, keyword\)\}>\s*<RefreshIcon \/>/,
+  '工具栏刷新必须保留当前页和查询条件');
+assert.match(toolbar, /activeTab === 'logical' && \(\s*<Button theme="primary" icon=\{<AddIcon \/>\} onClick=\{\(\) => setCreatorVisible\(true\)\}>新建逻辑服务/,
+  '逻辑服务页签必须能打开新建逻辑服务抽屉');
+assert.match(toolbar, /activeTab === 'unbound' && \(\s*<Button theme="primary" icon=\{<AddIcon \/>\} onClick=\{\(\) => \{[^}]*setEnvironmentCreatorVisible\(true\) \}\}>新建环境服务/,
+  '未关联页签必须能打开新建环境服务抽屉');
+assert.match(services, /<EditorDrawer\s+visible=\{creatorVisible\}[\s\S]*?title="新建逻辑服务"[\s\S]*?onSubmit=\{\(\) => void create\(\)\}/,
+  '新建逻辑服务必须接入独立的创建表单');
+assert.match(services, /<ServiceEditor\s+op="create"\s+visible=\{environmentCreatorVisible\}/,
+  '新建环境服务必须复用创建服务抽屉');
+
+assert.match(services, /style\.metricRail[\s\S]*?style\.workspaceTabs[\s\S]*?style\.listSection[\s\S]*?<ResourceToolbar[\s\S]*?<section className=\{`\$\{style\.tableSurface\} \$\{style\.serviceTableSurface\}`\}>[\s\S]*?<Table\b/,
+  '服务页必须依次展示统计、页签、清单工具栏和内部滚动表格');
+assert.match(services, /<Table\s+data=\{loadError \? \[\] : currentData\}\s+columns=\{activeTab === 'logical' \? logicalColumns : unboundColumns\}/,
+  '服务表格必须按页签切换列，加载失败不能残留旧数据');
+assert.match(services, /pagination=\{\{\s*current: page,\s*pageSize,\s*total: currentTotal,[\s\S]*?setPage\(nextPage\)\s*void refresh\(nextPage\)/,
+  '服务表格分页必须使用当前清单的总数并加载目标页');
+assert.match(fluent, /export const Table:[\s\S]*?tableLayout = 'fixed'[\s\S]*?<FluentTable\b[^>]*style=\{\{ tableLayout,/,
+  '服务清单复用的 Fluent 表格必须默认使用固定列布局');
+assert.doesNotMatch(services, /tableLayout=(?:"auto"|\{['"]auto['"]\})/,
+  '服务表格不能覆盖共享组件的固定列布局');
 
 assert.match(serviceForm, /import LabelInput from 'components\/LabelInput'/,
   '创建服务抽屉必须复用统一 LabelInput 标签控件');
@@ -254,14 +299,17 @@ assert.match(serviceForm, /validateLabels[\s\S]*标签键不能为空[\s\S]*标�
   '服务标签提交前必须校验键为空和值重复');
 assert.match(serviceForm, /id="drawer"[\s\S]*身份与描述[\s\S]*id="inNs"[\s\S]*id="inName"[\s\S]*id="inDesc"[\s\S]*归属信息[\s\S]*id="inDept"[\s\S]*id="inBiz"[\s\S]*服务标签/,
   '创建服务抽屉必须按身份与描述、归属信息、服务标签三段组织并提供字段锚点');
-assert.match(serviceForm, /id="nameCount"[\s\S]*id="errName"/,
-  '服务名称字段必须提供实时计数和内联错误锚点');
+const nameField = serviceForm.match(/id="inName".*?(?=id="inDesc")/s)?.[0] ?? '';
+assert.match(nameField, /help=\{identityEditable && nameError \? <span id="errName"[^>]*>\{nameError\}<\/span>/,
+  '创建服务时必须在名称字段显示内联错误');
+assert.match(nameField, /onChange=\{\(value\) => \{\s*setNameError\(validateServiceName\(String\(value\), watchedNamespace\)\)/,
+  '名称输入时必须按当前命名空间校验');
 assert.match(serviceForm, /rules=\{identityEditable \? \[\{ required: true, message: '请选择命名空间' \}\] : \[\]\}/,
   '服务查看态和编辑态命名空间 FormItem 不应保留 required 规则和红色必填星号');
 assert.match(serviceForm, /rules=\{identityEditable \? \[[\s\S]*请输入服务名称[\s\S]*\] : \[\]\}/,
   '服务查看态和编辑态名称 FormItem 不应保留 required 规则和红色必填星号');
-assert.match(serviceForm, /\{identityEditable && \([\s\S]*id="nameCount"[\s\S]*id="errName"[\s\S]*\)\}/,
-  '服务名称的编辑提示、字数统计和内联错误只应在创建态显示');
+assert.match(nameField, /identityEditable && \(\s*<>\s*<div className=\{style\.nameMeta\}>.*?命名后不可修改.*?id="nameCount".*?\{watchedName\.length\}\/128/s,
+  '服务名称的编辑提示和实时字数统计只应在创建态显示');
 assert.match(serviceForm, /<LabelInput[\s\S]*name="service_labels"[\s\S]*hideLabel[\s\S]*editorId="tagRows"[\s\S]*emptyId="tagsEmpty"[\s\S]*countId="tagCount"/,
   '服务标签编辑器必须通过统一 LabelInput 提供行容器、空态和计数锚点');
 assert.match(serviceForm, /openInfoNotification\('请求成功', mode === 'create' \? '服务已创建' : '修改服务成功'\)/,
@@ -272,20 +320,45 @@ assert.match(serviceForm, /const ReadonlyField[\s\S]*className=\{style\.readonly
   '服务查看态字段必须使用无边框只读文本组件');
 assert.match(serviceForm, /identityEditable \? \([\s\S]*<Select[\s\S]*\) : <ReadonlyField value=\{watchedNamespace\} \/>[\s\S]*identityEditable \? \([\s\S]*<Input[\s\S]*\) : <ReadonlyField value=\{watchedName\} \/>/s,
   '命名空间和名称查看态、编辑态必须渲染只读文本，而不是 disabled 控件');
-assert.match(serviceForm, /editable \? <Input placeholder="请输入服务描述" \/> : <ReadonlyField value=\{watchedComment\} \/>[\s\S]*editable \? <Input placeholder="请输入部门" \/> : <ReadonlyField value=\{watchedDepartment\} \/>[\s\S]*editable \? <Input placeholder="请输入业务" \/> : <ReadonlyField value=\{watchedBusiness\} \/>/s,
-  '描述、部门和业务查看态必须渲染只读文本，而不是 disabled 控件');
+const readonlyService = serviceForm.match(/if \(mode === 'view'\) \{.*?(?=<Form\b)/s)?.[0] ?? '';
+assert.match(serviceForm, /const ReadonlyItem = [\s\S]*?<strong title=\{value \|\| '-'\}>\{value \|\| '-'\}<\/strong>/,
+  '服务查看态字段必须渲染只读文本');
+for (const [label, field] of [['描述', 'comment'], ['部门', 'department'], ['业务', 'business']]) {
+  assert.ok(readonlyService.includes(`<ReadonlyItem label="${label}" value={service?.${field}}`),
+    `服务查看态必须展示“${label}”对应的值`);
+}
+assert.doesNotMatch(readonlyService, /<(?:Input|Select)\b/,
+  '服务查看态描述、部门和业务不能使用输入控件');
+assert.match(serviceForm, /editable \? <Input autoFocus=\{mode === 'edit'\} placeholder="请输入服务描述" \/>[\s\S]*?editable \? <Input placeholder="请输入部门" \/>[\s\S]*?editable \? <Input placeholder="请输入业务" \/>/,
+  '服务编辑态必须提供描述、部门和业务输入');
 assert.doesNotMatch(serviceForm, /<(Input|Select)[\s\S]{0,180}disabled=\{!editable\}/,
   '服务查看态字段不能通过 disabled Input/Select 表现，只能通过只读文本表现');
 assert.match(serviceForm, /<LabelInput[\s\S]*editable=\{editable\}[\s\S]*disabled=\{!editable\}/,
   '服务标签仍由统一 LabelInput 根据 editable 切换查看/编辑态');
 assert.match(serviceDetail, /className=\{style\.detailSectionHeader\}[\s\S]*disabled=\{service\.editable === false\}[\s\S]*onClick=\{\(\) => setEditing\(true\)\}[\s\S]*编辑服务/,
   '服务查看态必须在服务信息区提供编辑入口，点击后原地放开同一表单编辑');
-assert.match(serviceForm, /\{editable && \([\s\S]*<FormItem className=\{style\.serviceFormFooter\}>[\s\S]*<Button type="submit" theme="primary">[\s\S]*提交[\s\S]*<Button theme="default" onClick=\{onCancel \|\| resetForm\}>[\s\S]*取消/s,
-  '服务表单只有进入编辑态后才显示提交和取消按钮');
-assert.match(serviceEditor, /size="min\(720px, 94vw\)"[\s\S]*showOverlay[\s\S]*closeOnOverlayClick[\s\S]*closeOnEscKeydown[\s\S]*destroyOnClose/,
-  '服务查看和编辑抽屉必须使用同一宽度 min(720px, 94vw)，并支持遮罩点击、Esc 关闭和销毁');
-assert.doesNotMatch(serviceEditor, /showOverlay=\{false\}|取消/,
-  '创建服务抽屉不能关闭遮罩，也不应放冗余取消按钮');
+assert.match(serviceForm, /useImperativeHandle\(ref,.*?submit: \(\) => form\.submit\(.*?<Form\b.*?onSubmit=\{onSubmit\}/s,
+  '服务表单必须暴露提交方法并接通表单提交处理');
+assert.match(serviceEditor, /footer=\{\(\s*<EditorDrawerActions\s+onCancel=\{closeDrawer\}\s+onSubmit=\{\(\) => formRef\.current\?\.submit\(\)\}/,
+  '创建服务抽屉的固定页脚必须接通取消和表单提交');
+assert.match(serviceDetail, /!editing \? \([\s\S]*?编辑服务[\s\S]*?\) : \([\s\S]*?onClick=\{\(\) => setEditing\(false\)\}>\s*取消/,
+  '服务详情编辑态必须能取消编辑');
+assert.match(serviceDetail, /onClick=\{\(\) => serviceFormRef\.current\?\.submit\(\)\}>\s*保存修改.*?<ServiceForm\s+ref=\{serviceFormRef\}/s,
+  '服务详情保存按钮必须提交当前编辑表单');
+assert.match(serviceEditor, /<EditorDrawer\s+width="standard"[\s\S]*?bodyClassName=\{style\.serviceEditorBody\}[\s\S]*?visible=\{visible\}\s+onClose=\{closeDrawer\}/,
+  '创建服务抽屉必须使用标准宽度及专属正文，并接通可见状态和关闭动作');
+for (const source of [serviceEditor, aliasEditor, instanceEditor]) {
+  assert.doesNotMatch(source, /\bcloseOnOverlayClick(?!\s*=\s*\{false\})|(?:closeOnEscKeydown|destroyOnClose)\s*=\s*\{false\}/,
+    '服务、别名和实例抽屉应禁止遮罩关闭，支持 Esc 关闭并在关闭时销毁');
+}
+assert.match(editorDrawer, /closeOnOverlayClick = false,\s+closeOnEscKeydown = true,\s+destroyOnClose = true,/,
+  '统一抽屉默认禁止遮罩点击关闭、允许 Esc 关闭并在关闭时销毁');
+assert.match(editorDrawer, /<Drawer\b.*?closeOnOverlayClick=\{closeOnOverlayClick\}\s+closeOnEscKeydown=\{closeOnEscKeydown\}\s+destroyOnClose=\{destroyOnClose\}/s,
+  '统一抽屉必须将关闭行为传给底层 Drawer');
+assert.match(fluent, /standard: '720px',[\s\S]*?maxWidth: 'calc\(100vw - 32px\)'/,
+  '标准抽屉宽度必须为 720px，且不得超出视口安全边距');
+assert.doesNotMatch(serviceEditor, /showOverlay=\{false\}|<Button\b.*?>\s*取消/s,
+  '创建服务抽屉必须保留遮罩，取消操作只由公共页脚提供');
 
 assert.match(labelInput, /missingKey[\s\S]*标签键不能为空/,
   '统一 LabelInput 必须校验有标签值但标签键为空的行');
@@ -328,14 +401,15 @@ assert.match(alias, /const copyAlias = \(row: TableRowData\) => \{[\s\S]*copyToC
   '行级复制必须复制 命名空间/别名');
 assert.match(alias, /embedded && \([\s\S]*新建别名/,
   '服务详情内别名列表必须提供新建别名入口');
-assert.match(alias, /<section className=\{embedded \? style\.aliasDetailSection : style\.listSection\}>[\s\S]*<section className=\{embedded \? style\.aliasDetailToolbar : style\.filterBar\}>/,
-  '别名列表在服务详情内必须切换为紧凑详情子清单布局');
-assert.match(alias, /<div className=\{embedded \? style\.aliasDetailActions : style\.filterActions\}>/,
-  '服务详情内别名操作区必须使用专用紧凑布局');
-assert.match(alias, /embedded && namespace && serviceName[\s\S]*`当前显示 \$\{datas\.length\} 条`/,
-  '服务详情内别名清单必须显示当前结果数量，服务上下文由摘要区承担');
-assert.match(alias, /id=\{embedded \? 'listCount' : undefined\}/,
-  '服务详情内别名清单必须提供 listCount 锚点');
+const aliasToolbar = getToolbar(alias);
+assert.match(alias, /<section className=\{embedded \? style\.aliasDetailSection : style\.listSection\}>\s*<ResourceToolbar/,
+  '别名列表在服务详情内必须切换为详情子清单布局并接入统一工具栏');
+assert.match(aliasToolbar, /density="compact"\s+title="别名清单".*?filters=\{\(.*?onEnter=\{submitFilter\}/s,
+  '别名清单必须使用紧凑工具栏，支持回车查询');
+assert.match(aliasToolbar, /onClick=\{submitFilter\}>查询.*?onClick=\{resetFilter\}>重置.*?embedded && \(.*?onClick=\{\(\) => operateService\('create'\)\}/s,
+  '服务详情内的别名工具栏必须接通查询、重置和新建动作');
+assert.match(aliasToolbar, /count=\{loading \? '正在同步列表' : `当前显示 \$\{datas\.length\} 条`\}/,
+  '别名清单必须按加载状态显示当前结果数量');
 assert.match(alias, /id=\{embedded \? 'keyword' : undefined\}/,
   '服务详情内别名筛选输入必须提供 keyword 锚点');
 assert.match(alias, /<section className=\{embedded \? `\$\{style\.tableSurface\} \$\{style\.aliasDetailTableSurface\}` : style\.tableSurface\}>/,
@@ -373,12 +447,19 @@ assert.match(aliasEditor, /const duplicated = op === 'create' && existingAliases
   '服务别名创建态必须拦截当前页已知的同命名空间重名');
 assert.match(aliasEditor, /targetService \? \([\s\S]*<div className=\{style\.aliasReadonlyValue\} aria-readonly="true">[\s\S]*\{targetService\.namespace\}\/\{targetService\.serviceName\}/,
   '服务详情内别名编辑器必须把目标服务作为只读信息展示');
-assert.match(aliasEditor, /disabled=\{op === 'edit'\}/,
-  '编辑服务别名时必须锁定别名所在命名空间');
-assert.match(aliasEditor, /<Button theme="default" onClick=\{resetForm\}>[\s\S]*重置/,
-  '服务别名抽屉重置必须保留目标服务和初始上下文');
-assert.match(aliasEditor, /size='min\(560px, 92vw\)'[\s\S]*showOverlay[\s\S]*closeOnOverlayClick[\s\S]*closeOnEscKeydown[\s\S]*destroyOnClose/,
-  '服务别名抽屉必须使用轻量宽度，并支持遮罩点击与 Esc 关闭');
+const aliasNamespaceField = aliasEditor.match(/<FormItem\b(?=[^>]*\bname="alias_namespace")[\s\S]*?<\/FormItem>/)?.[0] || '';
+assert.match(aliasNamespaceField, /\{op === 'edit' \? <Input readonly \/> : <Select[\s\S]*options=\{namespaceDatas\.map/,
+  '编辑时别名命名空间必须只读，创建时必须提供命名空间选项');
+assert.match(aliasEditor, /<Input id="inAlias"[^>]*readonly=\{op === 'edit'\}/,
+  '编辑时别名必须只读');
+assert.match(aliasEditor, /const getInitialValues.*?name: targetService \?.*?alias_namespace: data\?\.alias_namespace \|\| targetService\?\.namespace.*?alias: data\?\.alias/s,
+  '别名初始值必须保留目标服务、别名空间和原别名');
+assert.match(aliasEditor, /const resetForm.*?form\.setFieldsValue\(getInitialValues\(\)\).*?if \(visible\) \{\s*resetForm\(\)/s,
+  '打开服务别名抽屉时必须恢复初始上下文');
+assert.match(aliasEditor, /<EditorDrawer\s+width="compact".*?visible=\{visible\}.*?onClose=\{closeDrawer\}/s,
+  '服务别名抽屉必须使用紧凑宽度并接通显示与关闭');
+assert.match(aliasEditor, /footer=\{\(\s*<EditorDrawerActions\s+onCancel=\{closeDrawer\}\s+onSubmit=\{\(\) => form\.submit\(\{ showErrorMessage: true \}\)\}/,
+  '服务别名抽屉页脚必须接通取消和表单提交');
 assert.doesNotMatch(aliasEditor, /showOverlay=\{false\}/,
   '服务别名抽屉不能关闭遮罩');
 
@@ -410,12 +491,17 @@ assert.match(instanceEditor, /className=\{`\$\{style\.instanceFormGrid\} \$\{sty
   '实例运行信息必须使用独立响应式网格承载主机到权重字段');
 assert.match(instanceEditor, /className=\{style\.instanceContextList\}[\s\S]*title=\{namespace\}[\s\S]*title=\{service\}/,
   '实例身份摘要必须对命名空间和服务长文本提供省略与完整提示');
-assert.match(instanceEditor, /className=\{style\.instanceDrawer\}[\s\S]*bodyClassName=\{style\.instanceDrawerBody\}[\s\S]*footerClassName=\{style\.instanceDrawerFooter\}/,
-  '实例抽屉必须提供独立的头、正文滚动和固定页脚样式锚点');
-assert.match(instanceEditor, /size="min\(960px, calc\(100vw - 32px\)\)"[\s\S]*showOverlay[\s\S]*closeOnOverlayClick[\s\S]*closeOnEscKeydown/,
-  '实例编辑抽屉必须充分利用宽屏并保留标准模态关闭行为');
-assert.match(instanceEditor, /footer=\{op === 'view' \? \(canEdit && onEdit \? \([\s\S]*编辑实例[\s\S]*\) : false\) : \([\s\S]*取消[\s\S]*form\.submit\(\)[\s\S]*提交/,
-  '实例查看和编辑操作必须放在 Drawer 固定页脚，而不是正文滚动区域');
+const instanceEditorDrawer = instanceEditor.match(/<EditorDrawer\b[\s\S]*?\n\s*>/)?.[0] || '';
+assert.match(instanceEditorDrawer, /className=\{style\.instanceDrawer\}[\s\S]*bodyClassName=\{style\.instanceDrawerBody\}[\s\S]*title=\{op === 'view'/,
+  '实例抽屉必须提供独立样式锚点和随模式变化的标题');
+assert.match(editorDrawer, /<Drawer\b.*?footerClassName=\{style\.footer\}.*?footer=\{footer\}/s,
+  '公共编辑抽屉必须将固定页脚传给 Drawer');
+assert.match(instanceEditorDrawer, /width="wide"[\s\S]*visible=\{visible\}[\s\S]*onClose=\{closeDrawer\}/,
+  '实例编辑抽屉必须使用宽屏尺寸并接通显示与关闭');
+assert.match(instanceEditorDrawer, /footer=\{op === 'view' \? \(canEdit && onEdit \? \(.*?onClick=\{onEdit\}>\s*编辑实例/s,
+  '实例详情页脚必须按权限提供编辑入口');
+assert.match(instanceEditorDrawer, /<EditorDrawerActions\s+onCancel=\{closeDrawer\}\s+onSubmit=\{\(\) => form\.submit\(\{ showErrorMessage: true \}\)\}/,
+  '实例抽屉页脚必须接通取消和表单提交');
 assert.doesNotMatch(instanceEditor, /<FormItem className=\{style\.instanceFormFooter\}>/,
   '实例表单正文不能再保留 sticky FormItem 页脚');
 assert.match(instanceEditor, /disabled: op === 'create' && option\.value === HealthCheckType\.Heartbeat/,
@@ -438,11 +524,11 @@ assert.match(instanceService, /enableHealthCheck: value\.enableHealthCheck \?\? 
   '实例查询响应必须把 proto JSON 健康检查字段归一化回页面 camelCase');
 assert.match(serviceDetailStyle, /\.instanceRuntimeGrid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
   '实例运行信息必须在宽抽屉中使用双栏，充分利用横向空间');
-assert.match(serviceDetailStyle, /\.instanceDrawerBody[\s\S]*overflow-y: auto[\s\S]*\.instanceDrawerFooter[\s\S]*flex: 0 0 auto/,
-  '实例抽屉正文必须独立滚动且页脚固定');
+assert.match(serviceDetailStyle, /\.instanceDrawerBody:global\(\.fui-DrawerBody\)\s*\{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto/,
+  '实例抽屉正文必须独立滚动，页脚由公共抽屉单独承载');
 assert.match(serviceDetailStyle, /@media \(max-width: 900px\)[\s\S]*\.instanceRuntimeGrid[\s\S]*grid-template-columns: minmax\(0, 1fr\)/,
   '实例表单在 900px 及以下必须退化为单列');
-assert.match(serviceDetailStyle, /\.instanceTableSurface[\s\S]*overflow-x: auto[\s\S]*:global\(\.fluent-table-scroll table\)[\s\S]*min-width: 1180px/,
+assert.match(serviceDetailStyle, /\.instanceTableSurface\s*\{[\s\S]*:global\(\.fluent-table-scroll\)\s*\{[^}]*overflow: auto[\s\S]*:global\(\.fluent-table-scroll table\)\s*\{[^}]*min-width: 1180px/,
   '实例宽表必须在页面内部横向滚动，而不是把所有列挤进视口');
 assert.match(serviceDetailStyle, /\.instanceTableSurface[\s\S]*:global\(\.fluent-table-state\)[\s\S]*min-height: 120px/,
   '实例空表格必须保持紧凑，不能占满大部分视口');
@@ -452,14 +538,26 @@ assert.match(instanceEditor, /op === 'view'[\s\S]*canEdit && onEdit[\s\S]*编辑
   '单实例详情查看态必须提供受编辑能力控制的编辑入口');
 assert.match(instanceTable, /canEdit=\{editState\.selectedRow\?\.editable !== false\}[\s\S]*onEdit=\{editState\.selectedRow \? \(\) => operateInstance\('edit', editState\.selectedRow\)/,
   '单实例详情的编辑入口必须切换到当前实例编辑态');
-assert.match(instanceTable, /className=\{style\.instanceToolbar\}[\s\S]*className=\{style\.instanceToolbarActions\}/,
-  '实例页工具栏必须使用本地 flex 布局，不能依赖不完整的 Row/Col 兼容层');
+const instanceToolbar = getToolbar(instanceTable);
+assert.match(instanceToolbar, /density="compact"\s+title="实例清单"\s+count=\{loading.*?datas\.length.*?total/s,
+  '实例清单必须在紧凑工具栏展示当前和总数量');
+assert.match(instanceToolbar, /filters=\{\(.*?<Search\b.*?refreshTable\(1, limit, value\).*?aria-label="刷新实例列表".*?onClick=\{\(\) => refreshTable\(1, limit\)\}/s,
+  '实例工具栏必须接通主机搜索和刷新');
+assert.match(instanceToolbar, /onClick=\{\(\) => operateInstance\('create'\)\}>新建实例/,
+  '实例工具栏必须接通新建动作');
 assert.match(instanceTable, /className=\{style\.instanceTableSurface\}[\s\S]*<Table/,
   '实例表格必须放进内部横向滚动容器');
 assert.doesNotMatch(instanceTable, /<Row justify='space-between'|<Col>|批量删除/,
   '实例工具栏不能继续依赖 Row/Col，也不能显示没有实际处理逻辑的批量删除');
-assert.match(instanceTable, /case 'delete':[\s\S]*dispatch\(removeInstances\(\{ ids: \[String\(row\?\.id\)\] \}\)\)[\s\S]*删除服务实例成功[\s\S]*refreshTable\(page, limit\)/,
-  '实例删除必须执行真实删除请求并刷新当前页，不能误打开创建抽屉');
+const deleteInstanceCase = instanceTable.match(/case 'delete':([\s\S]*?)\bbreak;/)?.[1] || '';
+assert.match(instanceTable, /<Popconfirm[\s\S]*onConfirm=\{\(\) => \{\s*operateInstance\('delete', row\);[\s\S]*aria-label="删除实例" disabled=\{row\.deleteable === false\}/,
+  '实例删除必须通过受权限约束的确认操作接通当前行');
+assert.match(deleteInstanceCase, /dispatch\(removeInstances\(\{\s*instances: \[\{\s*id: String\(row\.id\),\s*namespace,\s*service: serviceName,\s*host: String\(row\.host\),\s*port: Number\(row\.port\),/,
+  '实例删除请求必须携带实例标识、环境、服务名和地址');
+assert.match(deleteInstanceCase, /if \(res\.meta\.requestStatus === 'rejected'\) \{\s*openErrNotification\('删除服务实例失败',.*?return;\s*\}/s,
+  '删除失败必须提示并停止，不能误报成功');
+assert.match(deleteInstanceCase, /删除服务实例成功.*?refreshTable\(page, limit\)/s,
+  '实例删除成功后必须刷新当前页');
 assert.doesNotMatch(instanceTable, /case 'delete':(?:(?!case 'view':)[\s\S])*setEditState/,
   '实例删除不能再进入编辑器状态');
 assert.match(instanceTable, /host: query \|\| undefined/,
@@ -507,10 +605,10 @@ assert.match(serviceDetailStyle, /@media \(max-width: 640px\)[\s\S]*\.detailStat
 assert.match(appLayoutStyle, /@media \(max-width: 900px\)[\s\S]*\.sideContainer,[\s\S]*\.topPanel,[\s\S]*\.mixContent\s*\{[^}]*min-width: 0/,
   '全局布局折叠菜单后必须解除内容区固定最小宽度，避免响应式页面整体横向溢出');
 
-assert.match(namespaceIndex, /<ResourceHeader[\s\S]*title="命名空间管理"[\s\S]*actions=\{\(/,
-  '命名空间页仍应作为服务页对齐基准，并使用统一 ResourceHeader');
-assert.match(namespaceIndex, /<ResourceToolbar[\s\S]*title="命名空间列表"/,
-  '命名空间页必须使用统一 ResourceToolbar 作为服务页列表工具栏对齐基准');
+assert.match(namespaceIndex, /<ResourceHeader\s+density="compact"\s+placement="app-header"[\s\S]*?title="环境与系统空间"/,
+  '环境与系统空间页必须使用相同的紧凑应用顶栏');
+assert.match(namespaceIndex, /<TabPanel value="business"[\s\S]*?<ResourceToolbar\s+density="compact"\s+title="业务环境"/,
+  '业务环境清单必须使用紧凑的资源工具栏');
 assert.match(namespaceStyle, /\.namespaceWorkspace[\s\S]*margin-top: 18px/,
   '命名空间页工作区必须保留页头以下的稳定节奏');
 assert.match(namespaceStyle, /\.metricRail[\s\S]*margin: 0/,
