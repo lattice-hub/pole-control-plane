@@ -87,16 +87,16 @@ func (mc *mcpServerCache) realUpdate() (map[string]time.Time, int64, error) {
 		return nil, 0, err
 	}
 
+	tools, err := mc.storage.GetMCPServerTools(mc.LastFetchTime(), mc.IsFirstUpdate())
+	if err != nil {
+		return nil, 0, err
+	}
+
 	upsert := 0
 	del := 0
 
 	for _, server := range servers {
-		serverMTime := parseMCPTime(server.Mtime)
-		if serverMTime.After(mc.LastFetchTime()) {
-			mc.LastFetchTime().Add(time.Nanosecond)
-		}
-
-		results[server.Id] = serverMTime
+		results[server.Id] = parseMCPTime(server.Mtime)
 
 		if server.Flag == 1 { // Flag=1 表示已删除
 			mc.removeMCPServer(server)
@@ -107,13 +107,7 @@ func (mc *mcpServerCache) realUpdate() (map[string]time.Time, int64, error) {
 		}
 	}
 
-	// 更新 MCP Server Tools
-	tools, err := mc.storage.GetMCPServerTools(mc.LastFetchTime(), mc.IsFirstUpdate())
-	if err != nil {
-		log.Warnf("[Cache][MCPServer] get tools from store err: %s", err.Error())
-	} else {
-		mc.updateTools(tools)
-	}
+	mc.updateTools(tools)
 
 	log.Infof("[Cache][MCPServer] update servers, upsert: %d, delete: %d, total: %d",
 		upsert, del, len(servers))
@@ -332,38 +326,39 @@ func (mc *mcpServerCache) removeFromNamespaceIndex(server *ai.MCPServer) {
 }
 
 func (mc *mcpServerCache) updateTools(tools []*ai.MCPServerTool) {
-	// 按 serverID 分组
-	toolsByServer := make(map[string][]*ai.MCPServerTool)
+	byServer := make(map[string]map[string]*ai.MCPServerTool)
 	for _, tool := range tools {
+		id := tool.McpServerId
+		byID := byServer[id]
+		if byID == nil {
+			if mc.GetMCPServerByID(id) == nil {
+				continue
+			}
+			current := mc.GetMCPServerTools(id)
+			byID = make(map[string]*ai.MCPServerTool, len(current))
+			for _, existing := range current {
+				byID[existing.Id] = existing
+			}
+			byServer[id] = byID
+		}
 		if tool.Flag == 1 {
-			// 删除工具
-			mc.removeTool(tool)
+			delete(byID, tool.Id)
 		} else {
-			toolsByServer[tool.McpServerId] = append(toolsByServer[tool.McpServerId], tool)
+			byID[tool.Id] = tool
 		}
 	}
 
-	// 更新索引
-	for serverID, serverTools := range toolsByServer {
-		mc.tools.Store(serverID, serverTools)
-	}
-}
-
-func (mc *mcpServerCache) removeTool(tool *ai.MCPServerTool) {
-	serverTools, ok := mc.tools.Load(tool.McpServerId)
-	if !ok {
-		return
-	}
-	// 移除
-	for i, t := range serverTools {
-		if t.Id == tool.Id {
-			serverTools = append(serverTools[:i], serverTools[i+1:]...)
-			break
+	for id, byID := range byServer {
+		snapshot := make([]*ai.MCPServerTool, 0, len(byID))
+		for _, tool := range byID {
+			snapshot = append(snapshot, tool)
 		}
-	}
-	if len(serverTools) == 0 {
-		mc.tools.Store(tool.McpServerId, []*ai.MCPServerTool{})
-	} else {
-		mc.tools.Store(tool.McpServerId, serverTools)
+		sort.Slice(snapshot, func(i, j int) bool {
+			if snapshot[i].Name == snapshot[j].Name {
+				return snapshot[i].Id < snapshot[j].Id
+			}
+			return snapshot[i].Name < snapshot[j].Name
+		})
+		mc.tools.Store(id, snapshot)
 	}
 }

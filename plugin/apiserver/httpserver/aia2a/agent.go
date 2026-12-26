@@ -56,7 +56,7 @@ func (h *HTTPServer) CreateA2AAgents(req *restful.Request, rsp *restful.Response
 	}
 	if h.touchesSelfManagedA2AAgents(agents, nil) {
 		handler.WriteHeaderAndProto(api.NewResponseWithMsg(apimodel.Code_NotAllowedAccess,
-			"pole-system A2A Agent 是系统投影，只能通过管理员 System Configuration 修改"))
+			"pole-system 是保留的系统空间，不能通过 A2A 注册接口修改"))
 		return
 	}
 	for _, agent := range agents {
@@ -81,7 +81,7 @@ func (h *HTTPServer) UpdateA2AAgents(req *restful.Request, rsp *restful.Response
 	}
 	if h.touchesSelfManagedA2AAgents(agents, nil) {
 		handler.WriteHeaderAndProto(api.NewResponseWithMsg(apimodel.Code_NotAllowedAccess,
-			"pole-system A2A Agent 是系统投影，只能通过管理员 System Configuration 修改"))
+			"pole-system 是保留的系统空间，不能通过 A2A 注册接口修改"))
 		return
 	}
 	for _, agent := range agents {
@@ -106,7 +106,7 @@ func (h *HTTPServer) DeleteA2AAgents(req *restful.Request, rsp *restful.Response
 	}
 	if h.touchesSelfManagedA2AAgents(nil, deleteReq.AgentIds) {
 		handler.WriteHeaderAndProto(api.NewResponseWithMsg(apimodel.Code_NotAllowedAccess,
-			"pole-system A2A Agent 是系统投影，只能通过管理员 System Configuration 修改"))
+			"pole-system 是保留的系统空间，不能通过 A2A 注册接口修改"))
 		return
 	}
 	for _, id := range deleteReq.AgentIds {

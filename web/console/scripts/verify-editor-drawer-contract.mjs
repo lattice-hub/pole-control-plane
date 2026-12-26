@@ -19,7 +19,6 @@ const expectedWidths = new Map([
   ['src/pages/Namespace/NamespaceEditor.tsx', 'standard'],
   ['src/components/Authorize/index.tsx', 'standard'],
   ['src/pages/SystemConfiguration/components/ManagedDomainDraftPanel.tsx', 'standard'],
-  ['src/pages/SystemConfiguration/components/AgentGatewayDraftPanel.tsx', 'standard'],
 ]);
 
 const failures = [];

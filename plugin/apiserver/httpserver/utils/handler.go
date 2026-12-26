@@ -30,6 +30,7 @@ import (
 	"github.com/golang/protobuf/jsonpb"
 	"github.com/golang/protobuf/proto"
 	"go.uber.org/zap"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	apimodel "github.com/pole-io/specification/source/go/api/v1/model"
 
@@ -227,23 +228,31 @@ func HTTPResponse(req *restful.Request, rsp *restful.Response, code uint32) {
 func (h *Handler) i18nAction(obj api.ResponseMessage) api.ResponseMessage {
 	hMsg := h.Response.Header().Get(utils.PolarisMessage)
 	info := obj.GetInfo()
-	if hMsg != info {
+	if hMsg == "" || hMsg != info {
 		return obj
 	}
 	code := obj.GetCode()
 	msg, err := i18n.Translate(
 		code, h.Request.QueryParameter("lang"), h.Request.HeaderParameter("Accept-Language"))
-	if msg == "" || err != nil {
+	if err != nil || msg == "" || msg == info {
 		return obj
 	}
-	info = msg
-	return obj
+	field := proto.MessageReflect(obj).Descriptor().Fields().ByName("info")
+	if field == nil || field.Kind() != protoreflect.StringKind || field.IsList() {
+		return obj
+	}
+	localized := proto.Clone(obj).(api.ResponseMessage)
+	proto.MessageReflect(localized).Set(field, protoreflect.ValueOfString(msg))
+	return localized
 }
 
 // ParseQueryParams 解析并获取HTTP的query params
 func ParseQueryParams(req *restful.Request) map[string]string {
 	queryParams := make(map[string]string)
 	for key, value := range req.Request.URL.Query() {
+		if key == "lang" {
+			continue
+		}
 		if len(value) > 0 {
 			if key == "keys" || key == "values" {
 				queryParams[key] = strings.Join(value, ",")

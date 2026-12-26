@@ -9,17 +9,19 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/pole-io/pole-server/pkg/compatibility"
 	bootstrap "github.com/pole-io/pole-server/pkg/console/config"
-	"github.com/pole-io/pole-server/pkg/console/internal/agentworkbench"
 	"github.com/pole-io/pole-server/pkg/console/internal/common/api"
 	"github.com/pole-io/pole-server/pkg/console/internal/common/model"
 	"github.com/pole-io/pole-server/pkg/console/internal/systemsettings"
 	"github.com/pole-io/pole-server/pkg/systemconfig"
 )
+
+const systemConfigurationTimeout = 10 * time.Second
 
 type SystemConfigurationView struct {
 	Settings   []systemconfig.EffectiveSetting `json:"settings"`
@@ -54,11 +56,11 @@ func resolveSystemConfigurationSessionRole(claims *jwtClaims, adminGetter *Admin
 }
 
 // RequireSystemConfigurationAdmin enforces the Console main-account/admin gate
-// for both reads and every future draft, publish, secret and connection-test route.
+// for settings, drafts, publication and release history.
 func RequireSystemConfigurationAdmin(config *bootstrap.Config) gin.HandlerFunc {
 	adminGetter := &AdminUserGetter{conf: config}
 	return func(ctx *gin.Context) {
-		_, _, ok := verifyAccessPermissionWithStatus(ctx, config, http.StatusUnauthorized)
+		_, _, ok := verifyAccessPermission(ctx, config)
 		if !ok {
 			ctx.Abort()
 			return
@@ -76,14 +78,8 @@ func RequireSystemConfigurationAdmin(config *bootstrap.Config) gin.HandlerFunc {
 }
 
 func DescribeSystemConfiguration(config *bootstrap.Config, manager *systemsettings.Manager) gin.HandlerFunc {
-	consoleProvider, providerErr := systemsettings.NewSystemSettingsProvider(config)
-	client := &http.Client{Timeout: bootstrap.DefaultAgentUpstreamTimeout}
+	client := &http.Client{Timeout: systemConfigurationTimeout}
 	return func(ctx *gin.Context) {
-		if providerErr != nil {
-			writeSystemConfigurationError(ctx, http.StatusInternalServerError, providerErr)
-			return
-		}
-
 		component, valid := parseSystemConfigurationComponent(ctx.Query("component"))
 		if !valid {
 			writeSystemConfigurationError(ctx, http.StatusBadRequest, fmt.Errorf("unsupported component %q", ctx.Query("component")))
@@ -93,7 +89,7 @@ func DescribeSystemConfiguration(config *bootstrap.Config, manager *systemsettin
 		settings := make([]systemconfig.EffectiveSetting, 0)
 
 		if component == "" || component == systemconfig.ComponentConsole {
-			consoleSnapshot, err := consoleProvider.Effective(ctx.Request.Context(), systemconfig.Scope{
+			consoleSnapshot, err := manager.Console.Effective(ctx.Request.Context(), systemconfig.Scope{
 				Component: systemconfig.ComponentConsole,
 				Domain:    domain,
 			})
@@ -102,7 +98,6 @@ func DescribeSystemConfiguration(config *bootstrap.Config, manager *systemsettin
 				return
 			}
 			settings = append(settings, consoleSnapshot.Settings...)
-			manager.EnrichSettings(settings)
 		}
 		if component == "" || component == systemconfig.ComponentServer {
 			serverSnapshot, err := loadServerSystemConfiguration(ctx, client, config)
@@ -141,22 +136,13 @@ func DescribeSystemConfiguration(config *bootstrap.Config, manager *systemsettin
 }
 
 func GetSystemConfigurationDomain(config *bootstrap.Config, manager *systemsettings.Manager) gin.HandlerFunc {
-	client := &http.Client{Timeout: bootstrap.DefaultAgentUpstreamTimeout}
+	client := &http.Client{Timeout: systemConfigurationTimeout}
 	return func(ctx *gin.Context) {
-		component, domain, ok := parseSystemConfigurationScope(ctx)
+		component, domain, ok := parseSystemConfigurationScope(ctx, manager.Console)
 		if !ok {
 			return
 		}
-		if component == systemsettings.AgentComponent && domain == systemsettings.AgentDomain {
-			view, err := manager.Domain(ctx.Request.Context())
-			if err != nil {
-				writeSystemConfigurationError(ctx, http.StatusInternalServerError, err)
-				return
-			}
-			writeSystemConfigurationSuccess(ctx, view)
-			return
-		}
-		settings, err := loadScopedSystemSettings(ctx, client, config, systemconfig.Component(component), domain)
+		settings, err := loadScopedSystemSettings(ctx, client, config, manager.Console, systemconfig.Component(component), domain)
 		if err != nil {
 			writeSystemConfigurationError(ctx, http.StatusBadGateway, err)
 			return
@@ -171,37 +157,14 @@ func GetSystemConfigurationDomain(config *bootstrap.Config, manager *systemsetti
 }
 
 func SaveSystemConfigurationDraft(config *bootstrap.Config, manager *systemsettings.Manager) gin.HandlerFunc {
-	client := &http.Client{Timeout: bootstrap.DefaultAgentUpstreamTimeout}
+	client := &http.Client{Timeout: systemConfigurationTimeout}
 	return func(ctx *gin.Context) {
-		component, domain, ok := parseSystemConfigurationScope(ctx)
+		component, domain, ok := parseSystemConfigurationScope(ctx, manager.Console)
 		if !ok {
 			return
 		}
-		userID, token, ok := verifyAccessPermission(ctx, config)
+		userID, _, ok := verifyAccessPermission(ctx, config)
 		if !ok {
-			return
-		}
-		if component == systemsettings.AgentComponent && domain == systemsettings.AgentDomain {
-			var request systemsettings.SaveDraftRequest
-			if err := ctx.ShouldBindJSON(&request); err != nil {
-				writeSystemConfigurationError(ctx, http.StatusBadRequest, errors.New("Agent 配置草稿格式无效"))
-				return
-			}
-			view, err := manager.SaveAndReconcile(ctx.Request.Context(), agentworkbench.Actor{
-				UserID: userID, Token: token, RequestID: ctx.GetHeader("X-Request-Id"),
-			}, request)
-			if err != nil {
-				// The desired revision was stored successfully, but its automatic
-				// probe was rejected. Return the fresh domain so the UI receives
-				// the new optimistic-lock revision and last-known-good status.
-				if view != nil {
-					writeSystemConfigurationSuccess(ctx, view)
-					return
-				}
-				writeSystemConfigurationError(ctx, systemConfigurationMutationStatus(err), err)
-				return
-			}
-			writeSystemConfigurationSuccess(ctx, view)
 			return
 		}
 		var request systemsettings.SaveManagedDraftRequest
@@ -215,7 +178,7 @@ func SaveSystemConfigurationDraft(config *bootstrap.Config, manager *systemsetti
 				return
 			}
 		}
-		settings, err := loadScopedSystemSettings(ctx, client, config, systemconfig.Component(component), domain)
+		settings, err := loadScopedSystemSettings(ctx, client, config, manager.Console, systemconfig.Component(component), domain)
 		if err != nil {
 			writeSystemConfigurationError(ctx, http.StatusBadGateway, err)
 			return
@@ -229,35 +192,10 @@ func SaveSystemConfigurationDraft(config *bootstrap.Config, manager *systemsetti
 	}
 }
 
-func TestSystemConfigurationConnection(config *bootstrap.Config, manager *systemsettings.Manager) gin.HandlerFunc {
-	return func(ctx *gin.Context) {
-		if !requireAgentSystemConfigurationScope(ctx) {
-			return
-		}
-		var request systemsettings.SaveDraftRequest
-		if err := ctx.ShouldBindJSON(&request); err != nil {
-			writeSystemConfigurationError(ctx, http.StatusBadRequest, errors.New("Agent 连接测试参数无效"))
-			return
-		}
-		userID, token, ok := verifyAccessPermission(ctx, config)
-		if !ok {
-			return
-		}
-		result, err := manager.TestConnection(ctx.Request.Context(), agentworkbench.Actor{
-			UserID: userID, Token: token, RequestID: ctx.GetHeader("X-Request-Id"),
-		}, request)
-		if err != nil {
-			writeSystemConfigurationError(ctx, http.StatusBadGateway, err)
-			return
-		}
-		writeSystemConfigurationSuccess(ctx, result)
-	}
-}
-
 func PublishSystemConfiguration(config *bootstrap.Config, manager *systemsettings.Manager) gin.HandlerFunc {
-	client := &http.Client{Timeout: bootstrap.DefaultAgentUpstreamTimeout}
+	client := &http.Client{Timeout: systemConfigurationTimeout}
 	return func(ctx *gin.Context) {
-		component, domain, ok := parseSystemConfigurationScope(ctx)
+		component, domain, ok := parseSystemConfigurationScope(ctx, manager.Console)
 		if !ok {
 			return
 		}
@@ -266,19 +204,8 @@ func PublishSystemConfiguration(config *bootstrap.Config, manager *systemsetting
 			writeSystemConfigurationError(ctx, http.StatusBadRequest, errors.New("草稿版本不能为空"))
 			return
 		}
-		userID, token, ok := verifyAccessPermission(ctx, config)
+		userID, _, ok := verifyAccessPermission(ctx, config)
 		if !ok {
-			return
-		}
-		if component == systemsettings.AgentComponent && domain == systemsettings.AgentDomain {
-			view, err := manager.Publish(ctx.Request.Context(), agentworkbench.Actor{
-				UserID: userID, Token: token, RequestID: ctx.GetHeader("X-Request-Id"),
-			}, request)
-			if err != nil {
-				writeSystemConfigurationError(ctx, systemConfigurationMutationStatus(err), err)
-				return
-			}
-			writeSystemConfigurationSuccess(ctx, view)
 			return
 		}
 		if component == compatibility.Component && domain == compatibility.Domain {
@@ -338,17 +265,8 @@ func validateServerManagedValues(ctx *gin.Context, client *http.Client, config *
 
 func ListSystemConfigurationReleases(manager *systemsettings.Manager) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		component, domain, ok := parseSystemConfigurationScope(ctx)
+		component, domain, ok := parseSystemConfigurationScope(ctx, manager.Console)
 		if !ok {
-			return
-		}
-		if component == systemsettings.AgentComponent && domain == systemsettings.AgentDomain {
-			releases, err := manager.Releases(ctx.Request.Context())
-			if err != nil {
-				writeSystemConfigurationError(ctx, http.StatusInternalServerError, err)
-				return
-			}
-			writeSystemConfigurationSuccess(ctx, releases)
 			return
 		}
 		releases, err := manager.ManagedReleases(ctx.Request.Context(), component, domain)
@@ -360,31 +278,30 @@ func ListSystemConfigurationReleases(manager *systemsettings.Manager) gin.Handle
 	}
 }
 
-func requireAgentSystemConfigurationScope(ctx *gin.Context) bool {
-	if ctx.Param("component") != systemsettings.AgentComponent || ctx.Param("domain") != systemsettings.AgentDomain {
-		writeSystemConfigurationError(ctx, http.StatusNotFound, errors.New("该配置领域尚未开放动态编辑"))
-		return false
-	}
-	return true
-}
-
-func parseSystemConfigurationScope(ctx *gin.Context) (string, string, bool) {
+func parseSystemConfigurationScope(ctx *gin.Context, provider systemconfig.EffectiveProvider) (string, string, bool) {
 	component, valid := parseSystemConfigurationComponent(ctx.Param("component"))
 	domain := strings.TrimSpace(ctx.Param("domain"))
 	if !valid || component == "" || domain == "" {
 		writeSystemConfigurationError(ctx, http.StatusBadRequest, errors.New("配置组件和领域无效"))
 		return "", "", false
 	}
+	if component == systemconfig.ComponentConsole {
+		definitions, err := provider.Describe(ctx.Request.Context(), systemconfig.Scope{Component: component, Domain: domain})
+		if err != nil {
+			writeSystemConfigurationError(ctx, http.StatusInternalServerError, err)
+			return "", "", false
+		}
+		if len(definitions) == 0 {
+			writeSystemConfigurationError(ctx, http.StatusNotFound, errors.New("配置领域不存在"))
+			return "", "", false
+		}
+	}
 	return string(component), domain, true
 }
 
 func loadScopedSystemSettings(ctx *gin.Context, client *http.Client, config *bootstrap.Config,
-	component systemconfig.Component, domain string) ([]systemconfig.EffectiveSetting, error) {
+	provider systemconfig.EffectiveProvider, component systemconfig.Component, domain string) ([]systemconfig.EffectiveSetting, error) {
 	if component == systemconfig.ComponentConsole {
-		provider, err := systemsettings.NewSystemSettingsProvider(config)
-		if err != nil {
-			return nil, err
-		}
 		snapshot, err := provider.Effective(ctx.Request.Context(), systemconfig.Scope{Component: component, Domain: domain})
 		if err != nil {
 			return nil, err
@@ -412,10 +329,6 @@ func loadScopedSystemSettings(ctx *gin.Context, client *http.Client, config *boo
 
 func systemConfigurationMutationStatus(err error) int {
 	message := err.Error()
-	if strings.Contains(message, "连接校验失败") || strings.Contains(message, "Gateway") ||
-		strings.Contains(message, "MCP") {
-		return http.StatusBadGateway
-	}
 	if strings.Contains(message, "版本") || strings.Contains(message, "conflict") {
 		return http.StatusConflict
 	}

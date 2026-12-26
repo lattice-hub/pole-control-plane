@@ -31,6 +31,7 @@ import (
 func AdminRouter(webSvr *gin.Engine, config *bootstrap.Config) {
 	// 后端server路由组
 	v1 := webSvr.Group("/admin/v1")
+	v1.GET("/report/clients", handlers.ReverseProxyForServer(&config.PoleServer, config))
 	v1.GET("/server/functions", handlers.ReverseProxyNoAuthForServer(&config.PoleServer, config))
 	v1.GET("/mainuser/exist", handlers.ReverseHandleAdminUserExist(&config.PoleServer, config))
 	v1.POST("/mainuser/create", handlers.ReverseProxyNoAuthForServer(&config.PoleServer, config))

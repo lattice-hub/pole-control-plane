@@ -104,7 +104,7 @@ export const Routes: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     React.isValidElement<RouteProps>(child)
     && routeMatches(child.props.path, currentPath)
   ));
-  return React.isValidElement<RouteProps>(match) ? <>{match.props.element}</> : null;
+  return React.isValidElement<RouteProps>(match) ? <>{match.props.element}</> : <Navigate to="/namespace" replace />;
 };
 
 interface NavigateProps extends NavigateOptions {

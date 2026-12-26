@@ -21,17 +21,17 @@ func TestValidateManagedValuesRejectsLockedAndInvalidSettings(t *testing.T) {
 	}
 	if _, err := validateManagedValues("pole-console", "runtime", settings, map[string]any{
 		"console.web.listen_port": float64(8081),
-		"console.features":        []any{"agent"},
+		"console.features":        []any{"discovery"},
 	}); err == nil {
 		t.Fatal("locked setting update unexpectedly succeeded")
 	}
 	if _, err := validateManagedValues("pole-console", "runtime", settings, map[string]any{
-		"console.features": "agent",
+		"console.features": "discovery",
 	}); err == nil {
 		t.Fatal("invalid list update unexpectedly succeeded")
 	}
 	values, err := validateManagedValues("pole-console", "runtime", settings, map[string]any{
-		"console.features": []any{"agent", "metrics"},
+		"console.features": []any{"discovery", "metrics"},
 	})
 	if err != nil {
 		t.Fatalf("valid update failed: %v", err)

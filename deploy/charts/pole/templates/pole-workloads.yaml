@@ -89,10 +89,7 @@ spec:
               valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: MYSQL_PWD}}
             - name: POLE_AUTH_SALT
               valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: AUTH_SALT}}
-            - name: POLE_SYSTEM_SECRET_MASTER_KEY
-              valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: SYSTEM_SECRET_MASTER_KEY}}
-            - name: POLE_SELF_MANAGER_PROBE_KEY
-              valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: SELF_MANAGER_PROBE_KEY}}
+            - {name: POLE_MCP_ENDPOINT, value: {{ default (printf "http://%s:8090/ai/mcp/v1/sse" (include "pole.controlPlaneName" .)) .Values.controlPlane.mcpEndpoint | quote }}}
             {{- if eq .Values.deploymentMode "full" }}
             - name: POLE_CONSOLE_JWT_SECRET
               valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: CONSOLE_JWT_SECRET}}
@@ -100,7 +97,6 @@ spec:
             - {name: POLE_LIMITER_SERVER_ADDRESS, value: "127.0.0.1:8102"}
             - {name: POLE_LIMITER_CONTROL_PLANE_ADDRESS, value: "127.0.0.1:8091"}
             - {name: POLE_LIMITER_HTTP_BIND_IP, value: "0.0.0.0"}
-            - {name: POLE_MCP_ENDPOINT, value: "http://127.0.0.1:8090/ai/mcp/v1/sse"}
             {{- end }}
             - name: POD_IP
               valueFrom: {fieldRef: {fieldPath: status.podIP}}
@@ -225,16 +221,11 @@ spec:
               valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: MYSQL_PWD}}
             - name: POLE_CONSOLE_JWT_SECRET
               valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: CONSOLE_JWT_SECRET}}
-            - name: POLE_SYSTEM_SECRET_MASTER_KEY
-              valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: SYSTEM_SECRET_MASTER_KEY}}
-            - name: POLE_SELF_MANAGER_PROBE_KEY
-              valueFrom: {secretKeyRef: {name: {{ include "pole.secretName" . }}, key: SELF_MANAGER_PROBE_KEY}}
             - name: POD_IP
               valueFrom: {fieldRef: {fieldPath: status.podIP}}
             - {name: GREPTIMEDB_HTTP_ENDPOINT, value: {{ printf "http://%s:4000" (include "pole.greptimeName" .) | quote }}}
             - {name: POLE_SERVER_ADDRESS, value: {{ printf "%s:8090" (include "pole.controlPlaneName" .) | quote }}}
             - {name: POLE_LIMITER_SERVER_ADDRESS, value: {{ printf "%s:8102" (include "pole.limiterName" .) | quote }}}
-            - {name: POLE_MCP_ENDPOINT, value: {{ printf "http://%s:8090/ai/mcp/v1/sse" (include "pole.controlPlaneName" .) | quote }}}
             - {name: POLE_CLUSTER_NAME, value: {{ .Values.global.clusterName | quote }}}
             - {name: POLE_ENVIRONMENT, value: {{ .Values.global.environment | quote }}}
             - {name: POLE_NODE_ROLE, value: console}

@@ -2,7 +2,7 @@
 title: Console、Limiter 源码归属与前端嵌入制品
 tags: [adr, architecture, console, limiter, frontend, embed, build]
 links: [architecture, adr-unified-process-mode-and-limiter-integration]
-updated: 2026-07-29
+updated: 2026-12-26
 sources: 12
 ---
 
@@ -41,7 +41,6 @@ pkg/
 │       ├── handlers/
 │       ├── observer/
 │       ├── observabilityquery/
-│       ├── poleagent/
 │       └── systemsettings/
 └── limiter/
     ├── config.go
@@ -131,7 +130,7 @@ Release 模式下：
 
 ## 共享类型与 Seam 收口
 
-`bootstrap/self_management.go` 只通过 `pkg/console` 根包使用 A2A Agent Card 等 Console 启动契约；模型调用、工具会话和工作台逻辑保留在 `pkg/console/internal`，组合根不再导入内部实现。
+`bootstrap/self_management.go` 通过控制面 MCP 协议服务读取工具快照，独立完成 MCP 自注册。Console 保留通用系统设置和资源代理。
 
 Console 配置从 `console/bootstrap.Config` 收口为 `pkg/console.Config`。配置加载和系统配置来源描述可以在根 bootstrap 组装，但 Console 内部默认值、校验和运行时构造由 Console Module 自己负责。
 
@@ -169,7 +168,7 @@ Go 可见性最严格，但与本仓库现有 `pkg/service`、`pkg/config` 等�
 ## 实施结果
 
 - Console 生命周期收口为 `pkg/console.Start → Running.Wait/Stop`，Limiter 生命周期收口为 `pkg/limiter.Start → Running.Wait/Stop`；
-- 根 `bootstrap` 只导入两个 Module 根包，协议服务、路由、Observer、Pole Agent、限流核心和统计实现均由局部 `internal` 隐藏；
+- 根 `bootstrap` 只导入两个 Module 根包，协议服务、路由、Observer、限流核心和统计实现均由局部 `internal` 隐藏；
 - 前端源码位于 `web/console`，`scripts/build-console-assets.sh` 负责 release/test 构建、清理旧产物并复制到嵌入目录；
 - `pkg/console/assets.go` 使用 `go:embed`，首页、hash 静态资源和 SPA fallback 统一从二进制内文件系统读取；
 - YAML 中的 `webPath` 已删除；发布包和 Kubernetes 镜像不再复制外部 Console dist；

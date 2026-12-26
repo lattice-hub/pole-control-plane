@@ -2,20 +2,16 @@ package bootstrap
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
-	"time"
 
-	specai "github.com/pole-io/specification/source/go/api/v1/ai"
 	"github.com/stretchr/testify/require"
 
+	specai "github.com/pole-io/specification/source/go/api/v1/ai"
+
 	boot_config "github.com/pole-io/pole-server/bootstrap/config"
-	"github.com/pole-io/pole-server/pkg/console"
-	"github.com/pole-io/pole-server/pkg/selfmanager"
 )
 
 func TestReconcileSelfManagementStartupRetriesTransientFailure(t *testing.T) {
@@ -39,87 +35,28 @@ func TestReconcileSelfManagementStartupReturnsContextualPersistentFailure(t *tes
 	require.EqualError(t, err, "startup reconciliation failed after 2 attempts: not ready")
 }
 
-func TestSelfManagementDesiredOwnsPoleMCPAndA2AProjection(t *testing.T) {
-	cfg := &boot_config.Config{Bootstrap: boot_config.Bootstrap{
-		Console: console.Config{Agent: console.AgentConfig{
-			Definition: console.AgentDefinitionConfig{ID: "pole-control-plane"},
-			MCP: console.AgentMCPConfig{
-				Endpoint: "http://pole-server:8090/ai/mcp/v1/sse",
-			},
-		}},
-	}}
+func TestSelfManagementDesiredUsesConfiguredMCPEndpoint(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "pole-server.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
+bootstrap:
+  mode: control-plane
+  mcp:
+    endpoint: " https://mcp.pole.example/ai/mcp/v1/sse "
+`), 0o600))
+	cfg, err := boot_config.Load(configPath)
+	require.NoError(t, err)
+
 	tools := []*specai.MCPServerTool{{Name: "list_namespaces", InputSchema: `{"type":"object"}`}}
-	desired := selfManagementDesired(cfg, tools, nil, "startup")
+	desired := selfManagementDesired(cfg, tools, "startup")
 	require.Equal(t, "pole-system", desired.MCP.Server.GetNamespace())
 	require.Equal(t, "pole-control-plane", desired.MCP.Server.GetName())
 	require.Equal(t, "address", desired.MCP.Server.GetBackendType())
-	require.Equal(t, "http://pole-server:8090/ai/mcp/v1/sse", desired.MCP.Server.GetBackendAddress())
+	require.Empty(t, desired.MCP.Server.GetReference())
+	require.Equal(t, "https://mcp.pole.example/ai/mcp/v1/sse", desired.MCP.Server.GetBackendAddress())
 	require.Equal(t, "list_namespaces", desired.MCP.Tools[0].GetName())
-
-	card := &console.A2AAgentCard{
-		Name: "Pole Agent", Description: "Pole 管理", URL: "http://pole-console:8080/ai/agent/a2a/v1",
-		Version: "v1", ProtocolVersion: "0.3.0", PreferredTransport: "JSONRPC",
-		Skills: []console.A2ASkill{{
-			ID: "pole-control-plane-management", Name: "Pole 控制面管理",
-			InputModes: []string{"text/plain"}, OutputModes: []string{"text/plain"},
-		}},
-	}
-	raw, err := json.Marshal(card)
-	require.NoError(t, err)
-	agent := poleAgentRegistryProjection(cfg, card, string(raw))
-	require.Equal(t, "Pole Agent", agent.Name)
-	require.Equal(t, "pole-system", agent.Namespace)
-	require.Equal(t, "JSONRPC", agent.PreferredProtocolBinding)
-	require.Equal(t, card.URL, agent.PreferredInterfaceUrl)
-	require.Equal(t, "pole-self-manager", agent.Metadata["managed_by"])
-	require.Len(t, agent.Skills, 1)
-	require.Equal(t, "pole-control-plane-management", agent.Skills[0].SkillId)
 }
 
-func TestRemoteConsoleCapabilityProbeSupportsSplitDeployment(t *testing.T) {
-	masterKey := base64.StdEncoding.EncodeToString(make([]byte, 32))
-	probeKey, err := selfmanager.DeriveCapabilityProbeKey(masterKey)
-	require.NoError(t, err)
-	var received struct {
-		Allowlist []string `json:"allowlist"`
-	}
-	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, "/ai/mcp/v1/self-capabilities/probe", r.URL.Path)
-		var raw json.RawMessage
-		require.NoError(t, json.NewDecoder(r.Body).Decode(&raw))
-		require.NoError(t, selfmanager.VerifyCapabilityProbe(probeKey, r.Method, r.URL.Path, raw,
-			r.Header.Get(selfmanager.ProbeTimestampHeader),
-			r.Header.Get(selfmanager.ProbeSignatureHeader), time.Now()))
-		require.NoError(t, json.Unmarshal(raw, &received))
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer backend.Close()
-
-	cfg := &console.Config{
-		PoleServer:    console.PoleServer{Address: backend.URL},
-		SystemSecrets: console.SystemSecretsConfig{MasterKey: masterKey},
-		Agent: console.AgentConfig{
-			SelfManagementProbeKey: probeKey,
-		},
-	}
-	configureRemoteConsoleAgentCapabilityProbe(cfg)
-	require.NotNil(t, cfg.AgentCapabilityProbe)
-	require.NoError(t, cfg.AgentCapabilityProbe(context.Background(),
-		[]string{"list_namespaces", "list_mcp_servers"}))
-	require.Equal(t, []string{"list_namespaces", "list_mcp_servers"}, received.Allowlist)
-}
-
-func TestEnsureA2AAdvertisedEndpointUsesDiscoveredReachableHost(t *testing.T) {
-	cfg := &boot_config.Config{Bootstrap: boot_config.Bootstrap{
-		Console: console.Config{
-			WebServer: console.WebServer{ListenPort: 8080},
-		},
-	}}
-	ensureA2AAdvertisedEndpoint(cfg, "10.0.0.8")
-	require.Equal(t, "http://10.0.0.8:8080/ai/agent/a2a/v1",
-		cfg.Bootstrap.Console.Agent.A2A.Endpoint)
-
-	cfg.Bootstrap.Console.Agent.A2A.Endpoint = "https://pole.example/a2a"
-	ensureA2AAdvertisedEndpoint(cfg, "10.0.0.9")
-	require.Equal(t, "https://pole.example/a2a", cfg.Bootstrap.Console.Agent.A2A.Endpoint)
+func TestSelfManagementDesiredDefaultsMCPEndpoint(t *testing.T) {
+	desired := selfManagementDesired(&boot_config.Config{}, nil, "startup")
+	require.Equal(t, "http://127.0.0.1:8090/ai/mcp/v1/sse", desired.MCP.Server.GetBackendAddress())
 }

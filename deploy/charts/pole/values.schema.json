@@ -26,6 +26,7 @@
     "controlPlane": {
       "type": "object",
       "properties": {
+        "mcpEndpoint": {"type": "string", "pattern": "^$|^https?://[^ ]+$"},
         "replicas": {"type": "integer", "minimum": 1},
         "persistence": {
           "type": "object",

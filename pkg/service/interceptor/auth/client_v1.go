@@ -31,6 +31,24 @@ import (
 	api "github.com/pole-io/pole-server/pkg/common/api/v1"
 )
 
+func (svr *Server) GetReportClients(ctx context.Context, query map[string]string) *apimodel.BatchQueryResponse {
+	authCtx := authtypes.NewAcquireContext(
+		authtypes.WithRequestContext(ctx),
+		authtypes.WithModule(authtypes.MaintainModule),
+		authtypes.WithOperation(authtypes.Read),
+		authtypes.WithMethod(authtypes.DescribeServerClients),
+	)
+	allowed, err := svr.policySvr.GetAuthChecker().CheckConsolePermission(authCtx)
+	if err != nil {
+		return api.NewBatchQueryResponseWithMsg(authtypes.ConvertToErrCode(err), err.Error())
+	}
+	if !allowed {
+		return api.NewBatchQueryResponse(apimodel.Code_NotAllowedAccess)
+	}
+	ctx = context.WithValue(authCtx.GetRequestContext(), types.ContextAuthContextKey, authCtx)
+	return svr.nextSvr.GetReportClients(ctx, query)
+}
+
 // RegisterInstance create one instance
 func (svr *Server) RegisterInstance(ctx context.Context, req *apiservice.Instance) *apimodel.Response {
 	authCtx := svr.collectClientInstanceAuthContext(

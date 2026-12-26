@@ -1,21 +1,24 @@
 ---
-title: AI 原生功能：MCP、A2A、Pole Agent 与 Skill Marketplace
+title: AI 工具与 Pole MCP 接入
 tags: [ai, mcp, a2a, skill, marketplace]
 links: [storage, cache-layer, api-servers, adr-a2a-agent-registry, adr-console-agent-resource-workbench, adr-pole-self-management-control-loop, adr-ai-resource-environment-binding, skill-marketplace, adr-skill-marketplace-federation]
-updated: 2026-08-12
+updated: 2026-12-26
 sources: 24
 ---
 
-# AI 原生功能：MCP、A2A、Pole Agent 与 Skill Marketplace
+# AI 工具与 Pole MCP 接入
 
-## 概览
+## 桌面控制台
 
-AI 原生功能使 Pole 的服务注册中心和治理能力对 AI 智能体（LLM）可见，目前包含：
+AI 工具保留三个独立入口。AI 客户端通过 Pole MCP 调用控制面工具，模型选择与对话由客户端负责。
 
-- **MCP Registry** — 注册和发现 MCP（模型上下文协议）服务器
-- **A2A Agent Registry** — 注册和发现 A2A Agent Card，使 Agent 能按能力、skill 和协议端点发现其它 Agent
-- **Pole Agent** — 通过受控工具调用帮助用户查询和修改 Pole 资源
-- **Skill Marketplace** — 发布、审核、同步和分发不可变 Agent Skills Bundle
+| 入口 | 任务 | 路由 |
+|---|---|---|
+| A2A Agent | 注册和发现 Agent Card，查看技能、端点和环境绑定 | `/ai/a2a` |
+| MCP 服务 | 管理服务、环境实例、后端绑定和工具目录，查看 Pole 自身的接入信息 | `/ai/mcps` |
+| Skill 市场 | 发布、审核、同步和分发 Skill Bundle | `/ai/skills` |
+
+桌面侧栏只承担资源导航。配置文件从配置中心进入，用户在文件内编辑、预览并发布。治理工作台继续负责治理规则。
 
 MCP Server 与 A2A Agent Registry 记录是 Namespace 中的环境实例。跨环境身份由控制面稳定
 逻辑定义表达，不使用同名自动聚合；完整模型见 [[adr-ai-resource-environment-binding]]。
@@ -75,26 +78,9 @@ type MCPServerTool struct {
 - `QueryMCPServers(filter, offset, limit)` — 分页搜索
 - 工具管理：`CreateMCPServerTool`、`GetMCPServerToolsByServerID`
 
-### HTTP API（`plugin/apiserver/httpserver/aimcp/`）
+### 注册表管理
 
-- `GET /mcp/v1/servers` — 列出/过滤 MCP 服务器
-- `POST /mcp/v1/servers` — 批量创建 MCP 服务器
-
-### MCP 协议暴露（`plugin/apiserver/httpserver/aimcp/mcp_server.go`）
-
-Pole 将自身的管理功能*以* MCP 工具的形式暴露，供 AI 智能体使用：
-
-```
-工具：list_mcp_servers
-  输入：{namespace?, name?, type?, offset, limit}
-  输出：MCPServer 对象数组
-
-工具：create_mcp_servers
-  输入：MCPServer 规格数组
-  输出：批量写入响应
-```
-
-这些工具通过 `mark3labs/mcp-go` 注册，并通过 HTTP（SSE 或流式传输）提供服务。
+控制台使用 `GET /ai/mcp/v1/servers` 查询服务，使用 `POST /ai/mcp/v1/servers` 批量登记服务。工具目录由 `GET /ai/mcp/v1/server/tools` 提供。
 
 ### 缓存（`pkg/cache/ai/`）
 
@@ -102,21 +88,20 @@ Pole 将自身的管理功能*以* MCP 工具的形式暴露，供 AI 智能体�
 
 ---
 
-## 与外部 AI 智能体的集成
+## 接入 Pole MCP
 
-典型使用场景：
+1. 在 MCP 服务中定位 `pole-system/pole-control-plane`。独立设计原型在服务详情演示复制 SSE 地址和只读参数。保留 Pole 自身服务与真实工具目录的自动登记。
+2. 外部客户端连接 `GET /ai/mcp/v1/sse`，按会话返回的消息地址发送请求。服务端消息路径为 `/ai/mcp/v1/message`。先用 `tools/list` 查看工具，再用 `tools/call` 调用具体工具。
+3. 例如使用下面的 `tools/call` 参数读取配置管理状态。它返回该环境的草稿、发布摘要和生效版本。客户端按标签取值与模板渲染走配置文件的“接入方式”。
 
+```json
+{
+  "name": "get_config_state",
+  "arguments": { "environment": "default", "group": "default", "name": "application.yml" }
+}
 ```
-AI 智能体（Claude、GPT 等）
-    ↓ （MCP 协议）
-Pole MCP 端点（/mcp）
-    ↓
-list_mcp_servers 工具 → 返回已注册的 MCP 后端
-    ↓
-Pole 内部 MCP 注册表
-```
 
-这使智能体能够自主发现可用的 MCP 后端，无需硬编码配置。
+协议与工具分别见 `plugin/apiserver/httpserver/aimcp/server.go` 和 `config.go`。接入地址取自部署环境，沿用资源权限校验。外部接入无需在 Console 中配置对话模型。
 
 ## A2A Agent Registry
 
@@ -168,27 +153,19 @@ A2A 页面与 MCP Registry 页面保持同一交互风格：逻辑资源/环境�
 
 完整方案背景见 [[adr-a2a-agent-registry]]。
 
-## Console Pole Agent
+### 更新命名空间
 
-Console 已提供独立一级 `/agent` 工作模式。它不属于“AI 工具”资源管理分组：A2A Agent 与 MCP 服务页面负责注册表管理，Pole Agent 则是用户通过对话调用控制面工具的操作入口。默认侧边布局在侧栏底部、版本信息上方提供工作区切换：普通模式进入 Agent，Agent 模式在同一位置返回普通控制台；Agent 模式隐藏普通资源导航但保留返回入口，切回时恢复最近访问的普通页面。无侧栏的顶部布局保留页头切换兜底。
+`update_namespaces` 将 `namespaces` 数组交给 `UpdateNamespaces`。每项按 `name` 定位，`comment` 和 `owners` 为字符串，`metadata` 为字符串键值对象。存储采用整组替换，每项均须显式包含以上四个字段。空字符串和空对象表示清空相应值。缺字段、多余字段或类型错误会在调用前拒绝整个请求。业务层沿用原有的批量授权与逐项写入逻辑。
 
-页面采用 280px 本地会话侧栏、全局栏、对话标题栏、消息流、浮动输入器和 294px 可收起上下文面板。会话支持搜索、日期分组、重命名、删除与快捷新建，消息、草稿、资源引用和 4/10/20 轮记忆窗口持久化在浏览器 IndexedDB。资源读取和草稿修改展示真实工具调用轨迹；临时 diff 作为消息流中的工具结果展示，用户确认后只保存编辑态资源并返回 `waiting_for_publish`，发布仍由用户进入现有配置分组完成。配置文件详情可通过“交给 Agent”传递 `config.file + namespace/group/name + returnTo`，不把配置正文放入 URL。
+## 设计变更与实现边界
 
-Phase 1 最小真实运行时已在 Console 后端提供一等 `PoleAgent`：页面调用 `/ai/agent/v1/turns`；Pole Agent 内部加载版本化 System Prompt，通过 OpenAI-compatible LLM Gateway 运行最多 8 轮 model-tool loop，并以当前用户身份连接 Pole MCP、导入白名单工具。Pole MCP 已提供 namespace、MCP Registry 和配置文件只读工具；配置 update 只通过内部 proposal 工具进入不可绕过的 `ChangeApprovalKernel`，承担预览、哈希、幂等、并发检查和草稿执行。运行时探针同时检查模型配置与 MCP 连接，未就绪时页面 fail closed。当前仍未覆盖流式输出、服务端会话持久化、create、治理规则写入和更多资源域。
+2026-12-26 起移除内置 Agent 工作台。侧栏和页头不再切换工作模式，资源页移除对话入口，工作台会话、工具轨迹、提案确认以及内置服务的 Agent Card 自动登记一并退出设计。外部 A2A Agent 的注册、发现、授权和环境绑定保持原有行为。
 
-Pole Agent 本体属于 `pole-system`，业务环境由每次 Turn 的强类型 Namespace scope 决定。
-普通写操作只能作用于一个业务环境；资源上下文和工具参数必须在服务端接受同一 scope 校验，
-不能只依赖 Prompt。服务端会以当前 Actor 调用 Namespace 目录，拒绝无权、缺失或 SYSTEM
-Namespace；A2A 调用也必须显式传递并接受同一 scope 校验。Console 提供单环境模式和显式
-跨环境只读比较模式，后者至少选择两个 BUSINESS Namespace。
-
-Agent 运行配置已从 Kubernetes 日常环境变量迁入 Pole 内部 System Settings：Admin 在 `/system-configuration?component=pole-console&domain=agent` 编辑 Gateway、模型、Prompt、MCP 白名单和 write-only API key；MySQL 保存不可变配置版本及信封加密 Secret，发布前重新探测模型与 MCP，成功后当前实例原子切换，其他实例通过周期 reconcile 收敛。静态 YAML 仅保留首次启动基线，K8s 只保留数据库连接与 Secret 根密钥。
-
-Pole 自身能力现已形成自动闭环：`pole-self-manager` 在启动和周期 reconcile 中把 Control Plane MCP 及真实工具快照登记为 `pole-system/pole-control-plane`，`all` 模式再从真实 Agent Card 投影并登记 Pole Agent A2A 能力。Console Agent 以 Registry 自然键解析 MCP 地址，不再把固定 endpoint 当作唯一事实来源。管理员保存 Agent Prompt/模型/工具策略后自动执行候选探测并应用；失败版本保留为 rejected 草稿，运行时继续使用 last-known-good。完整边界见 [[adr-pole-self-management-control-loop]]。
+系统配置移除工作台专属的模型网关、模型凭证、指令、工具白名单、提案有效期和运行探测。通用系统设置、MCP 服务地址与工具管理独立保留。旧版运行时已从源码移除。旧的草稿与历史记录保留在存储中，通用配置接口仅允许读取和发布已注册的 Console 领域。历史方案见 [[adr-console-agent-resource-workbench]] 和 [[adr-pole-self-management-control-loop]]。
 
 ## Skill Marketplace
 
-Skill Marketplace 是 AI 工具下独立于 MCP、A2A Card Skill 与 Pole Agent 的发布目录。控制面以
+Skill Marketplace 是 AI 工具下独立于 MCP 与 A2A Card Skill 的发布目录。控制面以
 `publisher/name` 管理不可变 SemVer Release，对上传 ZIP 进行 Agent Skills manifest、路径、大小、权限、
 SHA-256、Ed25519 签名和基础静态扫描校验；默认使用 MySQL BLOB `BundleStore`，并通过 Pole、HTTP Index
 和 GitHub Tag/Release Adapter 将外部版本冻结到本地。Git 手工导入可从不可变 commit 快照识别仓库根 Skill，

@@ -77,7 +77,7 @@ func (h *HTTPServer) addCoreDefaultAccess(ws *restful.WebService) {
 	h.addEnvironmentPromotionAccess(ws)
 
 	//
-	ws.Route(ws.GET("/clients").To(h.GetReportClients))
+	ws.Route(docs.EnrichGetReportClientsApiDocs(ws.GET("/clients").To(h.GetReportClients)))
 }
 
 // CreateNamespaces 创建命名空间

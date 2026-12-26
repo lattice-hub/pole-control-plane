@@ -10,20 +10,16 @@ import (
 	"sort"
 	"strings"
 
-	specai "github.com/pole-io/specification/source/go/api/v1/ai"
 	"google.golang.org/protobuf/proto"
 
-	aitypes "github.com/pole-io/pole-server/apis/pkg/types/ai"
+	specai "github.com/pole-io/specification/source/go/api/v1/ai"
 )
 
 const SystemActor = "pole-self-manager"
 
 type ResourceKind string
 
-const (
-	ResourceMCPServer ResourceKind = "MCPServer"
-	ResourceA2AAgent  ResourceKind = "A2AAgent"
-)
+const ResourceMCPServer ResourceKind = "MCPServer"
 
 type Action string
 
@@ -42,13 +38,6 @@ type Store interface {
 	UpdateMCPServerTool(tool *specai.MCPServerTool) error
 	DeleteMCPServerTool(id string) error
 	GetMCPServerToolsByServerID(serverID string) ([]*specai.MCPServerTool, error)
-
-	CreateA2AAgent(agent *aitypes.A2AAgent) error
-	UpdateA2AAgent(agent *aitypes.A2AAgent) error
-	GetA2AAgent(id string) (*aitypes.A2AAgent, error)
-	GetA2AAgentByName(name, namespace string) (*aitypes.A2AAgent, error)
-	DeleteA2AAgent(id string) error
-	QueryA2AAgents(query *aitypes.A2AAgentQuery) (uint32, []*aitypes.A2AAgent, error)
 }
 
 type AuditSink interface {
@@ -72,7 +61,6 @@ type DesiredState struct {
 	Trigger      string
 	ConfiguredBy string
 	MCP          *DesiredMCP
-	A2A          *aitypes.A2AAgent
 }
 
 type DesiredMCP struct {
@@ -106,11 +94,6 @@ func (m *Manager) Reconcile(ctx context.Context, desired DesiredState) (Result, 
 	var result Result
 	if desired.MCP != nil {
 		if err := m.reconcileMCP(ctx, desired, &result); err != nil {
-			return result, err
-		}
-	}
-	if desired.A2A != nil {
-		if err := m.reconcileA2A(ctx, desired, &result); err != nil {
 			return result, err
 		}
 	}

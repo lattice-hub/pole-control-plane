@@ -130,10 +130,10 @@ func TestRefreshJWTOnActivityExtendsStreamingSessionBeforeFlush(t *testing.T) {
 
 	router := gin.New()
 	router.Use(RefreshJWTOnActivity(conf))
-	router.GET("/ai/agent/v1/stream", func(ctx *gin.Context) {
+	router.GET("/api/v1/stream", func(ctx *gin.Context) {
 		ctx.Writer.Flush()
 	})
-	request := httptest.NewRequest(http.MethodGet, "/ai/agent/v1/stream", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/stream", nil)
 	request.AddCookie(cookie)
 	recorder := httptest.NewRecorder()
 

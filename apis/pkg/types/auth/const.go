@@ -300,6 +300,7 @@ const (
 
 // 运维接口
 const (
+	DescribeServerClients     ServerFunctionName = "DescribeServerClients"
 	DescribeServerConnections ServerFunctionName = "DescribeServerConnections"
 	DescribeServerConnStats   ServerFunctionName = "DescribeServerConnStats"
 	CloseConnections          ServerFunctionName = "CloseConnections"

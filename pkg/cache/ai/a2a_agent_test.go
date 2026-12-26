@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	aitypes "github.com/pole-io/pole-server/apis/pkg/types/ai"
+	"github.com/pole-io/pole-server/apis/store"
 	"github.com/pole-io/pole-server/pkg/common/syncs/container"
 )
 
@@ -84,4 +85,31 @@ func newTestA2AAgentCache() *a2aAgentCache {
 
 func boolPtr(v bool) *bool {
 	return &v
+}
+
+type a2aSnapshotStore struct {
+	store.Store
+	agents []*aitypes.A2AAgent
+}
+
+func (s *a2aSnapshotStore) GetMoreA2AAgents(time.Time, bool) ([]*aitypes.A2AAgent, error) {
+	return s.agents, nil
+}
+
+func TestA2ACacheSkipsOnlyRetiredConsoleProjection(t *testing.T) {
+	metadata := map[string]string{"managed_by": "pole-self-manager", "mcp_server": "pole-system/pole-control-plane"}
+	retired := &aitypes.A2AAgent{Id: "old", Name: "custom-name", Namespace: "pole-system", Metadata: metadata,
+		Skills: []*aitypes.A2AAgentSkill{{SkillId: "old-skill"}}}
+	external := &aitypes.A2AAgent{Id: "external", Name: retired.Name, Namespace: "default", Metadata: metadata}
+	other := &aitypes.A2AAgent{Id: "other", Name: "existing", Namespace: "pole-system", Metadata: map[string]string{"managed_by": "pole-self-manager"}}
+	source := &a2aSnapshotStore{agents: []*aitypes.A2AAgent{retired, external, other}}
+	cache := NewA2AAgentCache(source, nil).(*a2aAgentCache)
+	_, _, err := cache.realUpdate()
+	assert.NoError(t, err)
+	assert.Nil(t, cache.GetA2AAgentByID(retired.Id))
+	assert.Nil(t, cache.GetA2AAgentByName(retired.Name, retired.Namespace))
+	assert.Empty(t, cache.GetA2AAgentSkills(retired.Id))
+	assert.Equal(t, external, cache.GetA2AAgentByName(external.Name, external.Namespace))
+	assert.Equal(t, []*aitypes.A2AAgent{other}, cache.GetA2AAgentsByNamespace("pole-system"))
+	assert.Zero(t, retired.Flag)
 }

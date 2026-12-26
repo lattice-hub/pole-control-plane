@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -13,6 +14,7 @@ import (
 	apimodel "github.com/pole-io/specification/source/go/api/v1/model"
 
 	api "github.com/pole-io/pole-server/pkg/common/api/v1"
+	"github.com/pole-io/pole-server/pkg/common/utils/valid"
 	httpcommon "github.com/pole-io/pole-server/plugin/apiserver/httpserver/utils"
 )
 
@@ -176,25 +178,35 @@ func (h *HTTPServer) addToolDeleteNamespaces(mcpSvr *server.MCPServer) {
 func (h *HTTPServer) addToolUpdateNamespaces(mcpSvr *server.MCPServer) {
 	mcpSvr.AddTool(
 		mcp.NewTool("update_namespaces",
-			mcp.WithDescription("此工具用于在服务治理中心下的更新多个命名空间"),
-			mcp.WithArray("namespaces",
-				mcp.Description("命名空间数组"),
-				mcp.Items(httpcommon.MarshalPBJsonToMap(&apimodel.Namespace{})),
+			mcp.WithDescription("批量更新命名空间。每项按 name 定位，完整替换 comment、owners 和 metadata。空字符串或空对象会清空对应字段。"),
+			mcp.WithArray("namespaces", mcp.Required(), mcp.MinItems(1), mcp.MaxItems(valid.MaxBatchSize),
+				mcp.Items(map[string]any{
+					"type":                 "object",
+					"required":             []string{"name", "comment", "owners", "metadata"},
+					"additionalProperties": false,
+					"properties": map[string]any{
+						"name":     map[string]any{"type": "string", "minLength": 1},
+						"comment":  map[string]any{"type": "string"},
+						"owners":   map[string]any{"type": "string"},
+						"metadata": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
+					},
+				}),
 			),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			log.Info("[apiserver][ai-mcp] handleUpdatwNamespaces", zap.Any("params", req.Params))
-			args := req.Params.Arguments
-			if args == nil {
-				return mcp.NewToolResultError("invalid: args is empty"), nil
+			items, ok := req.Params.Arguments["namespaces"].([]any)
+			if !ok || len(items) == 0 || len(items) > valid.MaxBatchSize {
+				return mcp.NewToolResultError(fmt.Sprintf("namespaces must contain 1 to %d items", valid.MaxBatchSize)), nil
 			}
-
-			namespaces, ok := args["namespaces"].([]*apimodel.Namespace)
-			if !ok || len(namespaces) == 0 {
-				return mcp.NewToolResultError("invalid: namespaces is empty or invalid"), nil
+			updates := make([]*apimodel.Namespace, len(items))
+			for i, item := range items {
+				update, err := namespaceUpdate(item)
+				if err != nil {
+					return mcp.NewToolResultError(fmt.Sprintf("namespaces[%d]: %v", i, err)), nil
+				}
+				updates[i] = update
 			}
-
-			rsp := h.namespaceServer.DeleteNamespaces(ctx, namespaces)
+			rsp := h.namespaceServer.UpdateNamespaces(ctx, updates)
 			if !api.IsSuccess(rsp) {
 				return mcp.NewToolResultError(rsp.GetInfo()), nil
 			}
@@ -202,4 +214,27 @@ func (h *HTTPServer) addToolUpdateNamespaces(mcpSvr *server.MCPServer) {
 			ret, err := httpcommon.MarshalPBJson(rsp)
 			return mcp.NewToolResultText(ret), err
 		})
+}
+
+func namespaceUpdate(item any) (*apimodel.Namespace, error) {
+	fields, _ := item.(map[string]any)
+	name, hasName := fields["name"].(string)
+	comment, hasComment := fields["comment"].(string)
+	owners, hasOwners := fields["owners"].(string)
+	metadata, hasMetadata := fields["metadata"].(map[string]any)
+	if !hasName || !hasComment || !hasOwners || !hasMetadata || len(fields) != 4 {
+		return nil, fmt.Errorf("expected exactly name, comment, owners (strings) and metadata (object)")
+	}
+	if err := valid.CheckResourceName(name); err != nil {
+		return nil, fmt.Errorf("invalid name: %w", err)
+	}
+	labels := make(map[string]string, len(metadata))
+	for key, value := range metadata {
+		text, ok := value.(string)
+		if !ok {
+			return nil, fmt.Errorf("metadata values must be strings")
+		}
+		labels[key] = text
+	}
+	return &apimodel.Namespace{Name: name, Comment: comment, Owners: owners, Metadata: labels}, nil
 }

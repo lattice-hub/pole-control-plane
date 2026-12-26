@@ -106,7 +106,7 @@ export default function InitAdmin() {
               POLE CONTROL PLANE
             </p>
             <h1 id="init-admin-product-title">开始使用服务治理控制台</h1>
-            <p className={Style.introDescription}>创建首个管理员后，即可配置服务、治理规则与 Agent 工作台。</p>
+            <p className={Style.introDescription}>创建首个管理员后，即可配置服务、治理规则与 AI 资源。</p>
           </div>
         </section>
 

@@ -273,6 +273,9 @@ func doClientPage(ret []*types.Client, offset, limit uint32) []*types.Client {
 
 	clients = append(clients, ret...)
 	sort.Slice(clients, func(i, j int) bool {
+		if clients[i].ModifyTime().Equal(clients[j].ModifyTime()) {
+			return clients[i].Proto().GetId() < clients[j].Proto().GetId()
+		}
 		return clients[i].ModifyTime().After(clients[j].ModifyTime())
 	})
 

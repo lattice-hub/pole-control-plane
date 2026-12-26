@@ -21,10 +21,10 @@ import (
 	"github.com/emicklei/go-restful/v3"
 	restfulspec "github.com/polarismesh/go-restful-openapi/v2"
 
+	apimodel "github.com/pole-io/specification/source/go/api/v1/model"
 	"github.com/pole-io/specification/source/go/api/v1/service_manage"
 	apiservice "github.com/pole-io/specification/source/go/api/v1/service_manage"
 
-	"github.com/pole-io/pole-server/apis/pkg/types"
 	"github.com/pole-io/pole-server/apis/pkg/types/admin"
 	svctypes "github.com/pole-io/pole-server/apis/pkg/types/service"
 )
@@ -140,7 +140,13 @@ func EnrichGetReportClientsApiDocs(r *restful.RouteBuilder) *restful.RouteBuilde
 	return r.
 		Doc("查询SDK实例列表").
 		Metadata(restfulspec.KeyOpenAPITags, maintainApiTags).
-		Returns(0, "", types.PrometheusDiscoveryResponse{})
+		Param(restful.QueryParameter("id", "客户端 ID").DataType(typeNameString)).
+		Param(restful.QueryParameter("host", "客户端主机地址").DataType(typeNameString)).
+		Param(restful.QueryParameter("type", "客户端类型").DataType(typeNameString)).
+		Param(restful.QueryParameter("version", "SDK 版本").DataType(typeNameString)).
+		Param(restful.QueryParameter("offset", "起始偏移量，默认 0").DataType(typeNameInteger)).
+		Param(restful.QueryParameter("limit", "每页数量，默认和上限均为 100").DataType(typeNameInteger)).
+		Returns(200, "客户端分页列表", apimodel.BatchQueryResponse{})
 }
 
 func EnrichEnablePprofApiDocs(r *restful.RouteBuilder) *restful.RouteBuilder {

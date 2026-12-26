@@ -285,14 +285,9 @@ func responseInvalidatesAuthentication(resp *http.Response) (bool, error) {
 }
 
 func verifyAccessPermission(c *gin.Context, conf *bootstrap.Config) (string, string, bool) {
-	return verifyAccessPermissionWithStatus(c, conf, http.StatusInternalServerError)
-}
-
-func verifyAccessPermissionWithStatus(c *gin.Context, conf *bootstrap.Config,
-	status int) (string, string, bool) {
 	userID, token, err := parseJWTThenSetToken(c, conf)
 	if err != nil {
-		c.JSON(status, gin.H{
+		c.JSON(http.StatusUnauthorized, gin.H{
 			"code": http.StatusProxyAuthRequired,
 			"info": "Proxy Authentication Required: " + err.Error(),
 		})
@@ -300,7 +295,7 @@ func verifyAccessPermissionWithStatus(c *gin.Context, conf *bootstrap.Config,
 	}
 
 	if ok := checkAuthoration(c, conf); !ok {
-		c.JSON(status, gin.H{
+		c.JSON(http.StatusUnauthorized, gin.H{
 			"code": http.StatusProxyAuthRequired,
 			"info": "Proxy Authentication Required: access token is invalid",
 		})

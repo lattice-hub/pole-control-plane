@@ -19,12 +19,10 @@ package config
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/pole-io/pole-server/pkg/console/internal/common/log"
 	"github.com/pole-io/pole-server/pkg/console/internal/observabilityquery"
@@ -39,11 +37,6 @@ var (
 
 type LoggerOptions = log.Options
 
-const (
-	DefaultAgentProposalTTL     = 30 * time.Minute
-	DefaultAgentUpstreamTimeout = 10 * time.Second
-)
-
 // PoleServer polaris server配置
 type PoleServer struct {
 	Address string `yaml:"address"`
@@ -55,18 +48,15 @@ type MonitorServer struct {
 
 // Config 配置
 type Config struct {
-	Logger               log.Options                           `yaml:"logger"`
-	WebServer            WebServer                             `yaml:"webServer"`
-	PoleServer           PoleServer                            `yaml:"poleServer"`
-	LimiterServer        PoleServer                            `yaml:"limiterServer"`
-	MonitorServer        MonitorServer                         `yaml:"monitorServer"`
-	Futures              string                                `yaml:"futures"`
-	Store                store.Config                          `yaml:"store"`
-	ObservabilityQuery   observabilityquery.Config             `yaml:"observabilityQuery"`
-	Agent                AgentConfig                           `yaml:"agent"`
-	SystemSecrets        SystemSecretsConfig                   `yaml:"systemSecrets"`
-	SystemConfigSources  systemconfig.SourceIndex              `yaml:"-" json:"-"`
-	AgentCapabilityProbe func(context.Context, []string) error `yaml:"-" json:"-"`
+	Logger              log.Options               `yaml:"logger"`
+	WebServer           WebServer                 `yaml:"webServer"`
+	PoleServer          PoleServer                `yaml:"poleServer"`
+	LimiterServer       PoleServer                `yaml:"limiterServer"`
+	MonitorServer       MonitorServer             `yaml:"monitorServer"`
+	Futures             string                    `yaml:"futures"`
+	Store               store.Config              `yaml:"store"`
+	ObservabilityQuery  observabilityquery.Config `yaml:"observabilityQuery"`
+	SystemConfigSources systemconfig.SourceIndex  `yaml:"-" json:"-"`
 }
 
 func (c *Config) HasFutures(s string) bool {
@@ -94,91 +84,6 @@ type JWT struct {
 	SecretKey string `yaml:"secretKey"`
 	// 过期时间, 单位为秒
 	Expired int `yaml:"expired"`
-}
-
-type AgentConfig struct {
-	RuntimeMode            string                `yaml:"runtimeMode" json:"runtimeMode"`
-	SelfManagementProbeKey string                `yaml:"selfManagementProbeKey" json:"-"`
-	Definition             AgentDefinitionConfig `yaml:"definition" json:"definition"`
-	Model                  AgentModelConfig      `yaml:"model" json:"model"`
-	MCP                    AgentMCPConfig        `yaml:"mcp" json:"mcp"`
-	A2A                    AgentA2AConfig        `yaml:"a2a" json:"a2a"`
-	ProposalTTL            time.Duration         `yaml:"proposalTTL" json:"proposalTTL"`
-	UpstreamTimeout        time.Duration         `yaml:"upstreamTimeout" json:"upstreamTimeout"`
-}
-
-type AgentDefinitionConfig struct {
-	ID           string                  `yaml:"id" json:"id"`
-	SystemPrompt AgentSystemPromptConfig `yaml:"systemPrompt" json:"systemPrompt"`
-}
-
-type AgentSystemPromptConfig struct {
-	BuiltinVersion       string `yaml:"builtinVersion" json:"builtinVersion"`
-	OperatorInstructions string `yaml:"operatorInstructions" json:"operatorInstructions"`
-}
-
-type AgentModelConfig struct {
-	Provider string        `yaml:"provider" json:"provider"`
-	BaseURL  string        `yaml:"baseURL" json:"baseURL"`
-	Model    string        `yaml:"model" json:"model"`
-	APIKey   string        `yaml:"apiKey" json:"-"`
-	Timeout  time.Duration `yaml:"timeout" json:"timeout"`
-}
-
-type AgentMCPConfig struct {
-	Endpoint      string   `yaml:"endpoint" json:"endpoint"`
-	ToolAllowlist []string `yaml:"toolAllowlist" json:"toolAllowlist"`
-}
-
-type AgentA2AConfig struct {
-	Name        string `yaml:"name" json:"name"`
-	Description string `yaml:"description" json:"description"`
-	Endpoint    string `yaml:"endpoint" json:"endpoint"`
-}
-
-// SystemSecrets contains only the irreducible bootstrap root used to unwrap
-// Pole-managed product secrets. Individual product credentials never belong
-// here.
-type SystemSecretsConfig struct {
-	MasterKey    string        `yaml:"masterKey" json:"-"`
-	PollInterval time.Duration `yaml:"pollInterval" json:"pollInterval"`
-}
-
-func (c AgentConfig) Normalize() AgentConfig {
-	if c.RuntimeMode == "" {
-		c.RuntimeMode = "llm"
-	}
-	if c.Definition.ID == "" {
-		c.Definition.ID = "pole-control-plane"
-	}
-	if c.Definition.SystemPrompt.BuiltinVersion == "" {
-		c.Definition.SystemPrompt.BuiltinVersion = "v1"
-	}
-	if c.Model.Provider == "" {
-		c.Model.Provider = "openai-compatible"
-	}
-	if c.Model.Model == "" {
-		c.Model.Model = "auto"
-	}
-	if c.Model.Timeout <= 0 {
-		c.Model.Timeout = 60 * time.Second
-	}
-	if c.MCP.Endpoint == "" {
-		c.MCP.Endpoint = "http://127.0.0.1:8090/ai/mcp/v1/sse"
-	}
-	if c.A2A.Name == "" {
-		c.A2A.Name = "Pole Agent"
-	}
-	if c.A2A.Description == "" {
-		c.A2A.Description = "通过 MCP 发现并管理 Pole 控制面资源"
-	}
-	if c.ProposalTTL <= 0 {
-		c.ProposalTTL = DefaultAgentProposalTTL
-	}
-	if c.UpstreamTimeout <= 0 {
-		c.UpstreamTimeout = DefaultAgentUpstreamTimeout
-	}
-	return c
 }
 
 // LoadConfig 加载配置文件

@@ -5,7 +5,7 @@ description: 配置分组按业务环境管理，共享模板与环境取值按�
 status: stable
 tags: [business, feature, config]
 links: [namespace, adr-config-template-values-unification]
-updated: 2026-11-29
+updated: 2026-12-26
 sources:
   - resource: ../../../pkg/config/unified/service.go
     title: 统一配置领域核心
@@ -31,4 +31,4 @@ control-plane 先从生效集合按标签选择唯一版本，再选择该版本
 
 全部读取重新认证并授权到业务环境；客户端标签和 Staffname 不授予权限。适配器部署启用且选中发布明确开启转换后，才在外部协议适配层渲染。失败不能转换为空内容或缺失，literal 空值和二进制保留。
 
-历史协议的文件、分组、独立模板、Value/Binding 管理和 WatchCenter 已移除。当前 Console 以配置文件目录进入共享正文/环境取值编辑，再按ConfigKey发布，Agent Workbench 通过 state/draft 保存完整定义及 CAS。兼容 profile 与已验证范围见[当前 ADR](../../technical/adr/adr-config-template-values-unification.md)；真实外部 SDK、原生 SDK 接纳/缓存和部署业务验收仍需分别验证。
+历史协议的文件、分组、独立模板、Value/Binding 管理和 WatchCenter 已移除。当前 Console 以配置文件目录进入共享正文/环境取值编辑，在文件详情内预览和保存草稿，再按 `ConfigKey` 发布。兼容 profile 与已验证范围见[当前 ADR](../../technical/adr/adr-config-template-values-unification.md)；真实外部 SDK、原生 SDK 接纳/缓存和部署业务验收仍需分别验证。

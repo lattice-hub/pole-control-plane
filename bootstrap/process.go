@@ -24,9 +24,7 @@ import (
 	"github.com/pole-io/pole-server/pkg/compatibility"
 	"github.com/pole-io/pole-server/pkg/console"
 	"github.com/pole-io/pole-server/pkg/limiter"
-	"github.com/pole-io/pole-server/pkg/selfmanager"
 	"github.com/pole-io/pole-server/pkg/systemconfig"
-	aimcpserver "github.com/pole-io/pole-server/plugin/apiserver/httpserver/aimcp"
 	"github.com/pole-io/pole-server/pluginapi"
 )
 
@@ -123,16 +121,11 @@ func Run(ctx context.Context, options Options) (runErr error) {
 	}
 	ctx = systemconfig.WithProvider(ctx, systemconfig.ComponentServer, serverSettings)
 
-	if profile.Console && !profile.ControlPlane {
-		configureRemoteConsoleAgentCapabilityProbe(&cfg.Bootstrap.Console)
-	}
-
 	modules := make([]supervisor.Module, 0, 3)
 	if profile.ControlPlane {
 		modules = append(modules, &controlPlaneModule{
-			cfg:         cfg,
-			withConsole: profile.Console,
-			apiEntries:  controlPlaneEntries,
+			cfg:        cfg,
+			apiEntries: controlPlaneEntries,
 		})
 	}
 	if profile.LimiterServer {
@@ -162,9 +155,8 @@ func preparePluginRegistry(registry *pluginapi.Registry) (*pluginapi.Registry, e
 }
 
 type controlPlaneModule struct {
-	cfg         *bootconfig.Config
-	withConsole bool
-	apiEntries  []apiserver.Config
+	cfg        *bootconfig.Config
+	apiEntries []apiserver.Config
 }
 
 func (m *controlPlaneModule) Name() string {
@@ -172,7 +164,7 @@ func (m *controlPlaneModule) Name() string {
 }
 
 func (m *controlPlaneModule) Start(ctx context.Context) (supervisor.Running, error) {
-	return startControlPlane(ctx, m.cfg, m.apiEntries, m.withConsole)
+	return startControlPlane(ctx, m.cfg, m.apiEntries)
 }
 
 type controlPlaneRunning struct {
@@ -194,8 +186,7 @@ func (r *controlPlaneRunning) Stop(context.Context) error {
 	return nil
 }
 
-func startControlPlane(parent context.Context, cfg *bootconfig.Config, apiEntries []apiserver.Config,
-	withConsole bool) (*controlPlaneRunning, error) {
+func startControlPlane(parent context.Context, cfg *bootconfig.Config, apiEntries []apiserver.Config) (*controlPlaneRunning, error) {
 	ctx, cancel := context.WithCancel(parent)
 	var servers []apiserver.Apiserver
 	var tx storeapi.Transaction
@@ -216,19 +207,6 @@ func startControlPlane(parent context.Context, cfg *bootconfig.Config, apiEntrie
 	acquireLocalPort(ctx, apiEntries)
 	apis.SetPluginConfig(&cfg.Plugin)
 
-	probeFallbackMasterKey := ""
-	if withConsole {
-		probeFallbackMasterKey = cfg.Bootstrap.Console.SystemSecrets.MasterKey
-	}
-	probeKey, probeKeyErr := selfmanager.ResolveCapabilityProbeKey(
-		cfg.Bootstrap.Console.Agent.SelfManagementProbeKey,
-		probeFallbackMasterKey)
-	if probeKeyErr == nil {
-		probeKeyErr = aimcpserver.ConfigureSelfCapabilityProbeKey(probeKey)
-	}
-	if probeKeyErr != nil {
-		log.Warnf("Pole MCP split-mode capability probe is disabled: %v", probeKeyErr)
-	}
 	statis.GetStatis()
 	metrics.InitMetrics()
 	eventhub.InitEventHub()
@@ -266,10 +244,6 @@ func startControlPlane(parent context.Context, cfg *bootconfig.Config, apiEntrie
 	if err := waitForReadyServers(ctx, servers, apiEntries, errCh); err != nil {
 		rollback()
 		return nil, err
-	}
-	if withConsole {
-		ensureA2AAdvertisedEndpoint(cfg, utils.LocalHost)
-		configureConsoleAgentCapabilityProbe(cfg, store, servers)
 	}
 	if err := StartSelfManagement(ctx, cfg, store, servers); err != nil {
 		rollback()

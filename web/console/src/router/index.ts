@@ -7,7 +7,6 @@ import governance from './modules/governance';
 import metrics from './modules/metrics';
 import auth from './modules/auth';
 import ai from './modules/ai';
-import agent from './modules/agent';
 import systemConfiguration from './modules/systemConfiguration';
 
 export interface IRouter {
@@ -67,7 +66,6 @@ const routes: IRouter[] = [
 const allRoutes = [
   ...routes,
   ...namespace,
-  ...agent,
   ...ai,
   ...discovery,
   ...configuration,

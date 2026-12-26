@@ -15,24 +15,26 @@ import (
 type MemoryRepository struct {
 	mu        sync.Mutex
 	nextID    int64
-	domain    *store.SystemConfigDomain
+	domains   map[[2]string]*store.SystemConfigDomain
 	revisions map[int64]*store.SystemConfigRevision
 	secrets   map[int64]*store.EncryptedSecretVersion
 }
 
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{
-		nextID: 1, domain: &store.SystemConfigDomain{Component: AgentComponent, Domain: AgentDomain},
+		nextID: 1, domains: make(map[[2]string]*store.SystemConfigDomain),
 		revisions: map[int64]*store.SystemConfigRevision{}, secrets: map[int64]*store.EncryptedSecretVersion{},
 	}
 }
 
-func (r *MemoryRepository) GetSystemConfigDomain(context.Context, string, string) (*store.SystemConfigDomain, error) {
+func (r *MemoryRepository) GetSystemConfigDomain(_ context.Context, component, domain string) (*store.SystemConfigDomain, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	result := *r.domain
-	result.ActiveRevision = cloneRevision(r.domain.ActiveRevision)
-	result.DraftRevision = cloneRevision(r.domain.DraftRevision)
+	result := store.SystemConfigDomain{Component: component, Domain: domain}
+	if current := r.domains[[2]string{component, domain}]; current != nil {
+		result.ActiveRevision = cloneRevision(current.ActiveRevision)
+		result.DraftRevision = cloneRevision(current.DraftRevision)
+	}
 	return &result, nil
 }
 
@@ -40,9 +42,14 @@ func (r *MemoryRepository) SaveSystemConfigDraft(_ context.Context, component, d
 	expected int64, payload []byte, secretID int64, actor string) (*store.SystemConfigRevision, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	key := [2]string{component, domain}
+	record := r.domains[key]
+	if record == nil {
+		record = &store.SystemConfigDomain{Component: component, Domain: domain}
+	}
 	current := int64(0)
-	if r.domain.DraftRevision != nil {
-		current = r.domain.DraftRevision.ID
+	if record.DraftRevision != nil {
+		current = record.DraftRevision.ID
 	}
 	if current != expected {
 		return nil, errors.New("system configuration revision conflict")
@@ -53,30 +60,32 @@ func (r *MemoryRepository) SaveSystemConfigDraft(_ context.Context, component, d
 	}
 	r.nextID++
 	r.revisions[revision.ID] = revision
-	r.domain.DraftRevision = revision
+	record.DraftRevision = revision
+	r.domains[key] = record
 	return cloneRevision(revision), nil
 }
 
-func (r *MemoryRepository) PublishSystemConfigDraft(_ context.Context, _, _ string,
+func (r *MemoryRepository) PublishSystemConfigDraft(_ context.Context, component, domain string,
 	draftID int64, actor string) (*store.SystemConfigRevision, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.domain.DraftRevision == nil || r.domain.DraftRevision.ID != draftID {
+	record := r.domains[[2]string{component, domain}]
+	if record == nil || record.DraftRevision == nil || record.DraftRevision.ID != draftID {
 		return nil, errors.New("system configuration revision conflict")
 	}
 	now := time.Now().UTC()
-	revision := r.domain.DraftRevision
+	revision := record.DraftRevision
 	revision.State, revision.PublishedBy, revision.PublishedAt = "published", actor, &now
-	r.domain.ActiveRevision, r.domain.DraftRevision = revision, nil
+	record.ActiveRevision, record.DraftRevision = revision, nil
 	return cloneRevision(revision), nil
 }
 
-func (r *MemoryRepository) ListSystemConfigReleases(context.Context, string, string, int) ([]*store.SystemConfigRevision, error) {
+func (r *MemoryRepository) ListSystemConfigReleases(_ context.Context, component, domain string, limit int) ([]*store.SystemConfigRevision, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	result := make([]*store.SystemConfigRevision, 0)
-	for id := r.nextID - 1; id > 0; id-- {
-		if revision := r.revisions[id]; revision != nil && revision.State == "published" {
+	for id := r.nextID - 1; id > 0 && len(result) < limit; id-- {
+		if revision := r.revisions[id]; revision != nil && revision.Component == component && revision.Domain == domain && revision.State == "published" {
 			result = append(result, cloneRevision(revision))
 		}
 	}

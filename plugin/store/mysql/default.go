@@ -307,6 +307,7 @@ func (s *stableStore) newStore() {
 	s.trafficMirrorStore = &trafficMirrorStore{trafficGovernanceStore{master: s.master, slave: s.slave, governanceRuleRepository: governanceRepo}}
 	s.trafficMockStore = &trafficMockStore{trafficGovernanceStore{master: s.master, slave: s.slave, governanceRuleRepository: governanceRepo}}
 
+	s.clientStore = &clientStore{master: s.master, slave: s.slave}
 	s.grayStore = &grayStore{master: s.master, slave: s.slave}
 
 	s.adminStore = newAdminStore(s.master)

@@ -391,7 +391,7 @@ export default React.memo(() => {
                         <div className={style.systemNamespaceHeader}>
                             <div>
                                 <strong>Pole 系统空间（当前控制面）</strong>
-                                <span>承载 Pole 内部服务、MCP、Agent 与系统配置；继承当前部署阶段，不参与业务跨环境聚合。</span>
+                                <span>承载 Pole 内部服务、MCP、A2A Agent 与系统配置；继承当前部署阶段，不参与业务跨环境聚合。</span>
                             </div>
                             <div className={style.systemNamespaceActions}>
                                 <Button size="small" variant="outline" onClick={() => navigate('/discovery/service?scope=system&namespace=pole-system')}>
@@ -407,7 +407,7 @@ export default React.memo(() => {
                                     查看 MCP
                                 </Button>
                                 <Button size="small" variant="outline" onClick={() => navigate('/ai/a2a')}>
-                                    查看 Agent
+                                    查看 A2A Agent
                                 </Button>
                             </div>
                         </div>

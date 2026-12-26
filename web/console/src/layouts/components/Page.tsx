@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { useLocation } from 'components/Router';
 import { useAppDispatch, useAppSelector } from '../../modules/store';
 import { selectGlobal, switchFullPage } from '../../modules/global';
 import { Layout, Breadcrumb } from 'components/Fluent';
@@ -15,18 +14,12 @@ const Page = ({
 }: React.PropsWithChildren<{ isFullPage?: boolean; breadcrumbs?: string[] }>) => {
   const globalState = useAppSelector(selectGlobal);
   const dispatch = useAppDispatch();
-  const location = useLocation();
-  const agentMode = location.pathname === '/agent' || location.pathname.startsWith('/agent/');
   useEffect(() => {
     dispatch(switchFullPage(isFullPage));
   }, [isFullPage]);
 
   if (isFullPage) {
     return <>{children}</>;
-  }
-
-  if (agentMode) {
-    return <Content className={Style.agentPanel}>{children}</Content>;
   }
 
   return (

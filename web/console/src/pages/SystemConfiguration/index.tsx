@@ -1,17 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, Empty, Table, TableColumnData, Tag, Textarea } from 'components/Fluent';
-import { ArrowRightIcon, CheckCircleIcon, RefreshIcon, RocketIcon } from 'components/Fluent/icons';
+import { ArrowRightIcon, RefreshIcon } from 'components/Fluent/icons';
 import { ResourceHeader, ResourceToolbar } from 'components/ResourceLayout';
 import QueryComposer from 'components/QueryComposer';
 import {
   describeEffectiveSystemSettings,
-  AgentSystemDomain,
-  AgentSystemProfile,
   EffectiveSystemSetting,
-  getAgentSystemDomain,
   getManagedSystemDomain,
   ManagedSystemDomain,
-  publishAgentSystemDraft,
   publishManagedSystemDraft,
   SettingComponent,
   SettingSourceKind,
@@ -19,8 +15,6 @@ import {
 import { toRequestErrorPayload } from 'utils/request';
 
 import style from './index.module.less';
-import AgentConfigurationWorkspace from './components/AgentConfigurationWorkspace';
-import AgentGatewayDraftPanel from './components/AgentGatewayDraftPanel';
 import ManagedDomainDraftPanel from './components/ManagedDomainDraftPanel';
 
 type SettingRow = EffectiveSystemSetting & { rowKey: string };
@@ -44,12 +38,11 @@ const DOMAIN_META: Record<string, { label: string; description: string }> = {
   runtime: { label: '运行时', description: 'Console Web 监听、静态资源和功能开关。' },
   upstream: { label: '上游连接', description: 'Console 访问 Pole Server 和监控服务的连接地址。' },
   observability: { label: '可观测查询', description: '指标、事件和操作审计查询的连接与超时参数。' },
-  agent: { label: 'Agent', description: 'Agent 定义、LLM Gateway、Pole MCP 工具与提案生命周期。' },
 };
 
 const DOMAIN_ORDER: Record<SettingComponent, string[]> = {
   'pole-server': ['bootstrap', 'namespace', 'naming', 'compatibility', 'config', 'cache', 'storage', 'auth', 'workload-credential'],
-  'pole-console': ['runtime', 'logging', 'auth', 'upstream', 'storage', 'observability', 'agent'],
+  'pole-console': ['runtime', 'logging', 'auth', 'upstream', 'storage', 'observability'],
 };
 
 const SOURCE_LABEL: Record<SettingSourceKind, string> = {
@@ -151,12 +144,6 @@ export default function SystemConfiguration() {
   const [component, setComponent] = useState<SettingComponent>(initialLocation.component);
   const [activeDomain, setActiveDomain] = useState(initialLocation.domain);
   const [source, setSource] = useState('');
-  const [agentDomain, setAgentDomain] = useState<AgentSystemDomain>();
-  const [agentPanelOpen, setAgentPanelOpen] = useState(false);
-  const [publishOpen, setPublishOpen] = useState(false);
-  const [publishDescription, setPublishDescription] = useState('');
-  const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState('');
   const [managedDomain, setManagedDomain] = useState<ManagedSystemDomain>();
   const [managedPanelOpen, setManagedPanelOpen] = useState(false);
   const [managedPublishOpen, setManagedPublishOpen] = useState(false);
@@ -175,13 +162,13 @@ export default function SystemConfiguration() {
   const domainReady = domainRead.key === domainKey && domainRead.status === 'ready';
   const domainError = domainRead.key === domainKey && domainRead.status === 'error' ? domainRead.error : '';
 
-
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const response = await describeEffectiveSystemSettings();
-      setSettings(Array.isArray(response.settings) ? response.settings : []);
+      const currentSettings = Array.isArray(response.settings) ? response.settings : [];
+      setSettings(currentSettings.filter((setting) => setting.component !== 'pole-console' || setting.domain !== 'agent'));
     } catch (requestError) {
       const payload = toRequestErrorPayload(requestError);
       setError(typeof payload === 'string' ? payload : payload.message);
@@ -264,98 +251,26 @@ export default function SystemConfiguration() {
   const componentCount = (target: SettingComponent) => settings.filter((setting) => setting.component === target).length;
   const activeDomainMeta = DOMAIN_META[activeDomain] || { label: activeDomain, description: '当前领域的有效配置。' };
   const activeDomainTotal = domains.find((item) => item.name === activeDomain)?.total || 0;
-  const valueFor = useCallback((key: string, fallback = '') => {
-    const setting = settings.find((item) => item.key === key);
-    return typeof setting?.value === 'string' ? setting.value : (setting?.display_value || fallback);
-  }, [settings]);
-  const fallbackAgentProfile: AgentSystemProfile = {
-    runtimeMode: valueFor('console.agent.runtime_mode', 'llm'),
-    agentId: valueFor('console.agent.definition_id', 'pole-control-plane'),
-    promptVersion: valueFor('console.agent.prompt_builtin_version', 'v1'),
-    operatorInstructions: valueFor('console.agent.prompt_operator_instructions'),
-    provider: valueFor('console.agent.model_provider', 'openai-compatible'),
-    baseURL: valueFor('console.agent.model_base_url'),
-    model: valueFor('console.agent.model_name', 'auto'),
-    modelTimeout: valueFor('console.agent.model_timeout', '60s'),
-    mcpEndpoint: valueFor('console.agent.mcp_endpoint', 'http://127.0.0.1:8090/ai/mcp/v1/sse'),
-    mcpToolAllowlist: (() => {
-      const setting = settings.find((item) => item.key === 'console.agent.mcp_tool_allowlist');
-      return Array.isArray(setting?.value) ? setting.value.map(String) : [];
-    })(),
-    proposalTTL: valueFor('console.agent.proposal_ttl', '30m0s'),
-    upstreamTimeout: valueFor('console.agent.upstream_timeout', '10s'),
-  };
-  const isAgentDomain = component === 'pole-console' && activeDomain === 'agent';
   const editableRows = activeDomainSettings.filter((setting) => setting.editable);
-  const apiKeyConfigured = Boolean(settings.find((item) => item.key === 'console.agent.model_api_key')?.configured);
-  const effectiveAgentProfile = agentDomain?.active?.values || fallbackAgentProfile;
-  const draftAgentProfile = agentDomain?.draft?.values;
-  const publishChanges = useMemo(() => {
-    if (!draftAgentProfile) return [];
-    const fields = [
-      { label: 'LLM Gateway', before: effectiveAgentProfile.baseURL, after: draftAgentProfile.baseURL },
-      { label: '模型', before: effectiveAgentProfile.model, after: draftAgentProfile.model },
-      { label: '请求超时', before: effectiveAgentProfile.modelTimeout, after: draftAgentProfile.modelTimeout },
-      { label: 'MCP Endpoint', before: effectiveAgentProfile.mcpEndpoint, after: draftAgentProfile.mcpEndpoint },
-      { label: '工具白名单', before: effectiveAgentProfile.mcpToolAllowlist.join(', '), after: draftAgentProfile.mcpToolAllowlist.join(', ') },
-      { label: '提案有效期', before: effectiveAgentProfile.proposalTTL, after: draftAgentProfile.proposalTTL },
-      { label: '资源工具超时', before: effectiveAgentProfile.upstreamTimeout, after: draftAgentProfile.upstreamTimeout },
-      { label: 'Agent 指令', before: effectiveAgentProfile.operatorInstructions, after: draftAgentProfile.operatorInstructions },
-    ];
-    return fields.filter((item) => item.before !== item.after);
-  }, [draftAgentProfile, effectiveAgentProfile]);
-
-  const publishDraft = async () => {
-    if (!domainReady || !isAgentDomain || !agentDomain?.draft || publishing) return;
-    const requestVisit = domainVisit;
-    setPublishing(true);
-    setPublishError('');
-    try {
-      const result = await publishAgentSystemDraft({
-        draftRevision: agentDomain.draft.revision,
-        description: publishDescription.trim(),
-      });
-      if (domainVisitRef.current.generation !== requestVisit) return;
-      setAgentDomain(result);
-      setPublishOpen(false);
-      setPublishDescription('');
-      await load();
-    } catch (requestError) {
-      if (domainVisitRef.current.generation !== requestVisit) return;
-      const payload = toRequestErrorPayload(requestError);
-      setPublishError(typeof payload === 'string' ? payload : payload.message);
-    } finally {
-      if (domainVisitRef.current.generation === requestVisit) setPublishing(false);
-    }
-  };
 
   useEffect(() => {
-    setPublishing(false);
     setManagedPublishing(false);
-    setPublishError('');
     setManagedPublishError('');
-    setAgentPanelOpen(false);
     setManagedPanelOpen(false);
-    setPublishOpen(false);
     setManagedPublishOpen(false);
   }, [domainKey]);
 
   useEffect(() => {
     let cancelled = false;
     setManagedDomain(undefined);
-    setAgentDomain(undefined);
     setDomainRead({ key: domainKey, status: 'loading' });
-    if (!activeDomain) return;
+    if (!activeDomain || !componentSettings.some((setting) => setting.domain === activeDomain)) return;
     const read = async () => {
       try {
-        if (isAgentDomain) {
-          const result = await getAgentSystemDomain();
-          if (!cancelled) setAgentDomain(result);
-        } else {
-          const result = await getManagedSystemDomain(component, activeDomain);
-          if (!cancelled) setManagedDomain(result);
-        }
-        if (!cancelled) setDomainRead({ key: domainKey, status: 'ready' });
+        const result = await getManagedSystemDomain(component, activeDomain);
+        if (cancelled) return;
+        setManagedDomain(result);
+        setDomainRead({ key: domainKey, status: 'ready' });
       } catch (requestError) {
         const payload = toRequestErrorPayload(requestError);
         if (!cancelled) setDomainRead({ key: domainKey, status: 'error', error: typeof payload === 'string' ? payload : payload.message });
@@ -363,10 +278,10 @@ export default function SystemConfiguration() {
     };
     void read();
     return () => { cancelled = true; };
-  }, [activeDomain, component, domainKey, domainRefresh, isAgentDomain]);
+  }, [activeDomain, component, componentSettings, domainKey, domainRefresh]);
 
   const publishManagedDraft = async () => {
-    if (!domainReady || isAgentDomain || !managedDomain?.draft || managedPublishing) return;
+    if (!domainReady || !managedDomain?.draft || managedPublishing) return;
     const requestVisit = domainVisit;
     setManagedPublishing(true);
     setManagedPublishError('');
@@ -452,24 +367,20 @@ export default function SystemConfiguration() {
           ))}
         </div>
 
-        {!isAgentDomain && (
-          <>
-            <div className={style.metricRail} aria-label="配置来源概览">
-              <div><span>{COMPONENT_LABEL[component]} 配置项</span><strong>{componentSettings.length}</strong></div>
-              <div><span>静态配置</span><strong>{staticCount}</strong></div>
-              <div><span>环境变量</span><strong>{environmentCount}</strong></div>
-              <div><span>编译默认值</span><strong>{defaultCount}</strong></div>
-              <div><span>动态发布</span><strong>{dynamicCount}</strong></div>
-            </div>
+        <div className={style.metricRail} aria-label="配置来源概览">
+          <div><span>{COMPONENT_LABEL[component]} 配置项</span><strong>{componentSettings.length}</strong></div>
+          <div><span>静态配置</span><strong>{staticCount}</strong></div>
+          <div><span>环境变量</span><strong>{environmentCount}</strong></div>
+          <div><span>编译默认值</span><strong>{defaultCount}</strong></div>
+          <div><span>动态发布</span><strong>{dynamicCount}</strong></div>
+        </div>
 
-            <div className={style.readonlyNotice}>
-              <strong>字段级管理</strong>
-              <span>当前领域 {editableRows.length} 项可在页面编辑；自举、Secret 和部署拓扑字段保持锁定。重启级配置发布后会明确标记为待重启。</span>
-            </div>
-          </>
-        )}
+        <div className={style.readonlyNotice}>
+          <strong>字段级管理</strong>
+          <span>当前领域 {editableRows.length} 项可在页面编辑；自举、Secret 和部署拓扑字段保持锁定。重启级配置发布后会明确标记为待重启。</span>
+        </div>
 
-        <div className={`${style.configurationWorkspace} ${isAgentDomain ? style.agentConfigurationWorkspace : ''}`}>
+        <div className={style.configurationWorkspace}>
           <nav className={style.domainNav} aria-label={`${COMPONENT_LABEL[component]} 配置领域`}>
             <div className={style.domainNavTitle}>配置领域</div>
             <div className={style.domainNavItems}>
@@ -493,188 +404,106 @@ export default function SystemConfiguration() {
             </div>
           </nav>
 
-          <div className={`${style.domainContent} ${isAgentDomain ? style.agentDomainContent : ''}`}>
+          <div className={style.domainContent}>
             {domainError && (
               <div className={style.refreshWarning} role="alert">
                 <div><strong>草稿状态读取失败</strong><span>{domainError}。当前无法确认草稿，编辑与发布暂不可用。</span></div>
                 <Button variant="outline" onClick={() => setDomainRefresh(value => value + 1)}>重试读取草稿</Button>
               </div>
             )}
-            {isAgentDomain ? (
-              <AgentConfigurationWorkspace
-                domain={domainReady ? agentDomain : undefined}
-                fallback={fallbackAgentProfile}
-                apiKeyConfigured={apiKeyConfigured}
-                loading={loading || (domainRead.status === 'loading' && domainRead.key === domainKey)}
-                onEdit={() => { if (domainReady) setAgentPanelOpen(true); }}
-                onPublish={() => {
-                  if (!domainReady) return;
-                  setPublishError('');
-                  setPublishOpen(true);
-                }}
-              />
-            ) : (
-              <>
-                <ResourceToolbar
-                  title={activeDomainMeta.label || '配置领域'}
-                  count={`${rows.length} / ${activeDomainTotal}`}
-                  description={`${activeDomainMeta.description} 当前组件匹配 ${matchingSettings.length} 项。`}
-                  filters={(
-                    <QueryComposer
-                      keyword={query}
-                      keywordPlaceholder={`搜索 ${COMPONENT_LABEL[component]} 的配置键、说明或值`}
-                      suggestions={componentSettings.map((item) => ({
-                        label: item.label || item.key,
-                        value: item.key,
-                      }))}
-                      fields={[
-                        {
-                          key: 'source',
-                          label: '配置来源',
-                          type: 'select',
-                          options: sourceOptions,
-                        },
-                      ]}
-                      values={{ source }}
-                      onKeywordChange={setQuery}
-                      onValuesChange={(values) => setSource(String(values.source || ''))}
-                      onReset={() => {
-                        setQuery('');
-                        setSource('');
-                      }}
-                      mode="instant"
-                      actions={(
-                        <>
-                          <Button
-                            variant="outline"
-                            disabled={!domainReady || !editableRows.length}
-                            onClick={() => { if (domainReady) setManagedPanelOpen(true); }}
-                          >
-                            编辑 {editableRows.length} 项
-                          </Button>
-                          <Button
-                            theme="primary"
-                            disabled={!domainReady || !managedDomain?.draft}
-                            onClick={() => {
-                              setManagedPublishError('');
-                              setManagedPublishOpen(true);
-                            }}
-                          >
-                            {!domainReady ? (domainError ? '草稿状态未知' : '正在读取草稿') : managedDomain?.draft ? `审阅 r${managedDomain.draft.revision}` : '无待发布草稿'}
-                          </Button>
-                        </>
-                      )}
-                    />
+            <ResourceToolbar
+              title={activeDomainMeta.label || '配置领域'}
+              count={`${rows.length} / ${activeDomainTotal}`}
+              description={`${activeDomainMeta.description} 当前组件匹配 ${matchingSettings.length} 项。`}
+              filters={(
+                <QueryComposer
+                  keyword={query}
+                  keywordPlaceholder={`搜索 ${COMPONENT_LABEL[component]} 的配置键、说明或值`}
+                  suggestions={componentSettings.map((item) => ({
+                    label: item.label || item.key,
+                    value: item.key,
+                  }))}
+                  fields={[
+                    {
+                      key: 'source',
+                      label: '配置来源',
+                      type: 'select',
+                      options: sourceOptions,
+                    },
+                  ]}
+                  values={{ source }}
+                  onKeywordChange={setQuery}
+                  onValuesChange={(values) => setSource(String(values.source || ''))}
+                  onReset={() => {
+                    setQuery('');
+                    setSource('');
+                  }}
+                  mode="instant"
+                  actions={(
+                    <>
+                      <Button
+                        variant="outline"
+                        disabled={!domainReady || !editableRows.length}
+                        onClick={() => { if (domainReady) setManagedPanelOpen(true); }}
+                      >
+                        编辑 {editableRows.length} 项
+                      </Button>
+                      <Button
+                        theme="primary"
+                        disabled={!domainReady || !managedDomain?.draft}
+                        onClick={() => {
+                          setManagedPublishError('');
+                          setManagedPublishOpen(true);
+                        }}
+                      >
+                        {!domainReady ? (domainError ? '草稿状态未知' : '正在读取草稿') : managedDomain?.draft ? `审阅 r${managedDomain.draft.revision}` : '无待发布草稿'}
+                      </Button>
+                    </>
                   )}
                 />
+              )}
+            />
 
-                {domainReady && managedDomain && (
-                  <div className={managedDomain.applyStatus === 'pending_restart' ? style.pendingRestart : style.managedDomainStatus}>
-                    <div>
-                      <strong>
-                        {managedDomain.applyStatus === 'pending_restart'
-                          ? `目标版本 r${managedDomain.active?.revision} 等待实例收敛`
-                          : '当前使用启动配置'}
-                      </strong>
-                      <span>{managedDomain.applyMessage}</span>
-                    </div>
-                    {managedDomain.draft && <Tag variant="outline">草稿 r{managedDomain.draft.revision}</Tag>}
-                  </div>
-                )}
-
-                <section className={style.tableSurface}>
-                  <Table
-                    data={rows}
-                    columns={columns}
-                    loading={loading || (domainRead.status === 'loading' && domainRead.key === domainKey)}
-                    rowKey="rowKey"
-                    tableLayout="fixed"
-                    empty={(
-                      <Empty
-                        description={error || '当前领域没有匹配的配置项'}
-                        action={error ? <Button variant="outline" onClick={load}>重新加载</Button> : undefined}
-                      />
-                    )}
-                  />
-                </section>
-              </>
+            {domainReady && managedDomain && (
+              <div className={managedDomain.applyStatus === 'pending_restart' ? style.pendingRestart : style.managedDomainStatus}>
+                <div>
+                  <strong>
+                    {managedDomain.applyStatus === 'pending_restart'
+                      ? `目标版本 r${managedDomain.active?.revision} 等待实例收敛`
+                      : '当前使用启动配置'}
+                  </strong>
+                  <span>{managedDomain.applyMessage}</span>
+                </div>
+                {managedDomain.draft && <Tag variant="outline">草稿 r{managedDomain.draft.revision}</Tag>}
+              </div>
             )}
+
+            <section className={style.tableSurface}>
+              <Table
+                data={rows}
+                columns={columns}
+                loading={loading || (domainRead.status === 'loading' && domainRead.key === domainKey)}
+                rowKey="rowKey"
+                tableLayout="fixed"
+                empty={(
+                  <Empty
+                    description={error || '当前领域没有匹配的配置项'}
+                    action={error ? <Button variant="outline" onClick={load}>重新加载</Button> : undefined}
+                  />
+                )}
+              />
+            </section>
           </div>
         </div>
       </section>
-      <AgentGatewayDraftPanel
-        key={`agent-${domainVisit}`}
-        visible={agentPanelOpen && domainReady && isAgentDomain}
-        domain={agentDomain}
-        fallback={fallbackAgentProfile}
-        onClose={() => { if (domainVisitRef.current.generation === domainVisit) setAgentPanelOpen(false); }}
-        onSaved={(next) => { if (domainVisitRef.current.generation === domainVisit) setAgentDomain(next); }}
-      />
       <ManagedDomainDraftPanel
         key={`managed-${domainVisit}`}
-        visible={managedPanelOpen && domainReady && !isAgentDomain}
+        visible={managedPanelOpen && domainReady}
         settings={activeDomainSettings}
         domain={managedDomain}
         onClose={() => { if (domainVisitRef.current.generation === domainVisit) setManagedPanelOpen(false); }}
         onSaved={(next) => { if (domainVisitRef.current.generation === domainVisit) setManagedDomain(next); }}
       />
-      <Dialog
-        visible={publishOpen}
-        header="审阅并发布 Agent 配置"
-        onClose={() => {
-          setPublishError('');
-          setPublishOpen(false);
-        }}
-        footer={(
-          <>
-            <Button variant="outline" onClick={() => { setPublishOpen(false); setAgentPanelOpen(true); }}>返回编辑</Button>
-            <Button theme="primary" icon={<RocketIcon />} loading={publishing} disabled={!domainReady || !agentDomain?.draft} onClick={publishDraft}>
-              发布 r{agentDomain?.draft?.revision || ''}
-            </Button>
-          </>
-        )}
-      >
-        <div className={style.publishReview}>
-          {publishError && (
-            <div className={style.publishError} role="alert" tabIndex={-1}>
-              <strong>Agent 配置发布失败</strong>
-              <span>{publishError}</span>
-              <Button variant="outline" onClick={publishDraft}>重试发布</Button>
-            </div>
-          )}
-          <div className={style.publishTransition}>
-            <div><span>当前生效</span><strong>{agentDomain?.active ? `r${agentDomain.active.revision}` : '静态启动配置'}</strong></div>
-            <ArrowRightIcon />
-            <div><span>发布目标</span><strong>{agentDomain?.draft ? `r${agentDomain.draft.revision}` : '—'}</strong></div>
-          </div>
-          <div className={style.publishChecklist}>
-            <div><CheckCircleIcon /><span><strong>连接复验</strong><small>发布前重新验证 LLM Gateway 与 Pole MCP</small></span></div>
-            <div><CheckCircleIcon /><span><strong>Secret 安全</strong><small>只使用版本引用，页面与审计日志不显示正文</small></span></div>
-            <div><CheckCircleIcon /><span><strong>原子热更新</strong><small>失败时继续使用上一次有效配置</small></span></div>
-          </div>
-          <section className={style.publishDiff}>
-            <header><strong>配置变化</strong><span>{publishChanges.length} 项</span></header>
-            {publishChanges.length ? publishChanges.map((item) => (
-              <div key={item.label}>
-                <span>{item.label}</span>
-                <del title={item.before || '未配置'}>{item.before || '未配置'}</del>
-                <ArrowRightIcon />
-                <ins title={item.after || '未配置'}>{item.after || '未配置'}</ins>
-              </div>
-            )) : <p>普通配置值没有变化，仅 Secret 版本可能更新。</p>}
-            <div>
-              <span>API Key</span>
-              <del title={agentDomain?.active?.secret.configured ? `Pole Secret v${agentDomain.active.secret.version}` : '未配置'}>{agentDomain?.active?.secret.configured ? `Pole Secret v${agentDomain.active.secret.version}` : '未配置'}</del>
-              <ArrowRightIcon />
-              <ins title={agentDomain?.draft?.secret.configured ? `Pole Secret v${agentDomain.draft.secret.version}` : '未配置'}>{agentDomain?.draft?.secret.configured ? `Pole Secret v${agentDomain.draft.secret.version}` : '未配置'}</ins>
-            </div>
-          </section>
-          <label>
-            <span>发布备注 <small>可选</small></span>
-            <Textarea value={publishDescription} onChange={setPublishDescription} rows={3} placeholder="说明本次 Agent 配置变更" />
-          </label>
-        </div>
-      </Dialog>
       <Dialog
         visible={managedPublishOpen}
         header={`审阅并发布「${activeDomainMeta.label}」配置`}

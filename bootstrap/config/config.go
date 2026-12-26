@@ -61,8 +61,13 @@ type Bootstrap struct {
 	Logger         string                 `yaml:"logger"`
 	Mode           string                 `yaml:"mode"`
 	Console        console.Config         `yaml:"console"`
+	MCP            MCPConfig              `yaml:"mcp"`
 	StartInOrder   map[string]interface{} `yaml:"startInOrder"`
 	PolarisService PolarisService         `yaml:"polaris_service"`
+}
+
+type MCPConfig struct {
+	Endpoint string `yaml:"endpoint"`
 }
 
 // PolarisService sergo-server的自注册配置

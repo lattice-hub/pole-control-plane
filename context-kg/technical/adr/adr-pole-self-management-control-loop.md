@@ -2,7 +2,7 @@
 title: ADR：Pole 自身能力自动注册与自管理闭环
 tags: [adr, ai, mcp, a2a, agent, prompt, automation]
 links: [ai-features, adr-console-agent-resource-workbench, adr-system-configuration-control-plane, auth-system, architecture]
-updated: 2026-07-26
+updated: 2026-12-26
 sources: 22
 ---
 
@@ -10,7 +10,13 @@ sources: 22
 
 ## 状态
 
-Accepted，首个闭环已实现。Control Plane 自动把自身 MCP 与真实工具目录注册到 MCP Registry；`all` 模式下 Pole Agent 同时发布 A2A Agent Card、JSON-RPC 消息端点并注册到 A2A Registry；Console Agent 按 Registry 中的确定目标解析 MCP 地址。管理员保存 Agent Prompt/模型/工具策略后，系统自动探测并应用健康版本。
+**现行范围（2026-12-26）**
+
+控制面在启动时和每 30 秒从本进程 `tools/list` 获取真实工具目录，以 `pole-self-manager` 登记和同步 `pole-system/pole-control-plane`。独立控制面与内嵌部署采用同一逻辑。对外地址来自 `bootstrap.mcp.endpoint`，默认 `http://127.0.0.1:8090/ai/mcp/v1/sse`。容器通过 `POLE_MCP_ENDPOINT` 注入。配置迁移见 [[ai-features]] 与部署手册。
+
+不再托管内置对话、模型探测或 A2A 消息服务。旧版登记的卡片仅在命名空间为 `pole-system`、`managed_by=pole-self-manager` 且 `mcp_server=pole-system/pole-control-plane` 时从 A2A 缓存排除。保留数据库记录以及外部 A2A 注册、发现和权限校验。
+
+以下为早期方案，涉及内置工作台、自动登记自身 A2A、专用探针和指令更新的部分已废止。
 
 ## 背景
 

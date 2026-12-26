@@ -2,7 +2,7 @@
 title: 配置参考
 tags: [config, yaml, deploy]
 links: [overview, architecture, adr-system-configuration-control-plane, adr-console-agent-resource-workbench, adr-otel-observability-platform, adr-unified-process-mode-and-limiter-integration, adr-kubernetes-production-deployment, kubernetes-production-sop]
-updated: 2026-08-19
+updated: 2026-12-26
 sources: 10
 ---
 
@@ -217,17 +217,11 @@ type Config struct {
 
 ## 环境变量
 
-### Console Pole Agent
+### Pole MCP 服务地址
 
-`bootstrap.console.agent` 定义 Agent ID、Prompt、模型、MCP endpoint、工具白名单、proposal TTL 与超时。最小真实运行时需要：
+配置控制面自身对外登记的完整 SSE 地址。自管 YAML 升级时，将旧的 `bootstrap.console.agent.mcp.endpoint` 迁至 `bootstrap.mcp.endpoint`。未指定新字段时使用 `http://127.0.0.1:8090/ai/mcp/v1/sse`。容器使用 `POLE_MCP_ENDPOINT`，Helm 使用 `controlPlane.mcpEndpoint`，默认登记集群内部控制面 Service。多副本部署需让 SSE 连接与消息请求到达同一实例。
 
-- `runtimeMode: llm`；
-- OpenAI-compatible LLM Gateway `baseURL` 与 `model`；
-- 可解析的 API key；
-- 可由 Console 访问的 Pole MCP SSE endpoint；
-- 工具白名单至少包含需要开放的只读工具。
-
-LLM Gateway 地址、模型、Prompt、MCP 策略和 API key 现在由 Admin-only `/system-configuration` 页面写入 Pole 内部系统配置库；保存草稿不生效，连接测试成功且发布后才原子切换当前实例。API key 由 Pole SystemSecretStore 信封加密，页面、配置正文、日志和模型上下文均不返回明文。Kubernetes 不再注入每个模型地址或 API key，只保留数据库连接和 `POLE_SYSTEM_SECRET_MASTER_KEY` 根加密材料。未发布有效模型配置时 `/ai/agent/v1/runtime` 返回未就绪，前端禁止发送；这不是降级到本地规则解析。
+Console 只加载通用系统配置。内置工作台的模型、指令、凭证、工具白名单和探针设置已移除，历史方案见 [[adr-console-agent-resource-workbench]]。
 
 其余未登记配置仍以 YAML 为准；配置文件路径是基础运行时参数。
 

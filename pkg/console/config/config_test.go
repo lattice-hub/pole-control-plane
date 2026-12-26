@@ -26,17 +26,15 @@ import (
 )
 
 func TestLoadConfigDefaultsConsoleLoggerToLogsDirectory(t *testing.T) {
-	t.Setenv("TEST_POLE_AGENT_LLM_API_KEY", "test-agent-secret")
+	t.Setenv("TEST_CONSOLE_JWT_KEY", "test-session-secret")
 	cfgPath := filepath.Join(t.TempDir(), "pole-console.yaml")
 	require.NoError(t, os.WriteFile(cfgPath, []byte(`
 webServer:
   listenPort: 8080
+  jwt:
+    secretKey: ${TEST_CONSOLE_JWT_KEY}
 poleServer:
   address: 127.0.0.1:8090
-agent:
-  model:
-    baseURL: https://llm-gateway.example.test
-    apiKey: ${TEST_POLE_AGENT_LLM_API_KEY}
 `), 0644))
 
 	cfg, err := LoadConfig(cfgPath)
@@ -44,7 +42,6 @@ agent:
 	require.Equal(t, "logs/runtime/pole-console.log", cfg.Logger.RotateOutputPath)
 	require.Contains(t, cfg.Logger.ErrorOutputPaths, "logs/runtime/pole-console-error.log")
 	require.Equal(t, 7200, cfg.WebServer.JWT.Expired)
-	require.Equal(t, "https://llm-gateway.example.test", cfg.Agent.Model.BaseURL)
-	require.Equal(t, "test-agent-secret", cfg.Agent.Model.APIKey)
-	require.Equal(t, "env:TEST_POLE_AGENT_LLM_API_KEY", cfg.SystemConfigSources["agent.model.apiKey"].Reference)
+	require.Equal(t, "test-session-secret", cfg.WebServer.JWT.SecretKey)
+	require.Equal(t, "env:TEST_CONSOLE_JWT_KEY", cfg.SystemConfigSources["webServer.jwt.secretKey"].Reference)
 }

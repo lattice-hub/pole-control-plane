@@ -2,7 +2,7 @@
 title: 架构 — 分层设计与插件系统
 tags: [architecture, design]
 links: [storage, cache-layer, auth-system, patterns, adr-pole-self-management-control-loop, adr-unified-process-mode-and-limiter-integration, adr-console-limiter-source-layout-and-embedded-web, adr-plugin-extension-registry]
-updated: 2026-07-31
+updated: 2026-12-26
 sources: 8
 ---
 
@@ -128,7 +128,7 @@ pkg/namespace/interceptor/auth/ — 命名空间操作的认证链
 
 ## 自身能力协调器
 
-`pkg/selfmanager/` 是一个窄而深的确定性控制器：启动层提供自身 MCP 工具快照和 Pole Agent Card，控制器负责稳定身份、差异计算、软删除复活、幂等写入和审计。它不进入普通业务拦截器链，也不持有管理员 Token；完整设计见 [[adr-pole-self-management-control-loop]]。
+`pkg/selfmanager/` 负责 Pole 自身 MCP 服务与工具快照的稳定身份、差异计算、软删除复活、幂等写入和审计。控制器不持有管理员 Token。旧的内置 Agent Card 已停止发布，缓存按系统身份标记过滤历史登记，普通 A2A 注册仍由注册中心管理。完整设计见 [[adr-pole-self-management-control-loop]]。
 
 进程装配已经收敛为 Control Plane、Console 与 Limiter 三个显式运行 Module，由 mode Profile 和统一 Supervisor 管理 readiness、失败回滚与逆序优雅停机。兼容期 `all` 保持 Control Plane + Console，`full` 启动三个模块；设计与生产部署边界见 [[adr-unified-process-mode-and-limiter-integration]]。
 

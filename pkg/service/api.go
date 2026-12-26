@@ -39,6 +39,7 @@ type DiscoverServer interface {
 	InstanceOperateServer
 	// ClientServer Client operation interface definition
 	ClientServer
+	ReportClientOperateServer
 	// Cache Get cache management
 	Cache() cacheapi.CacheManager
 	// GetServiceInstanceRevision Get the version of the service

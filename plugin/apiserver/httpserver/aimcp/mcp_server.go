@@ -253,7 +253,7 @@ func (h *HTTPServer) mcpServerCreate(ctx context.Context, servers []*ai.MCPServe
 	}
 	if h.touchesSelfManagedMCPServers(servers, nil) {
 		return api.NewResponseWithMsg(apimodel.Code_NotAllowedAccess,
-			"Pole 自身 MCP 是系统投影，只能通过管理员 System Configuration 修改")
+			"Pole MCP 由控制面自动登记，地址由 bootstrap.mcp.endpoint 配置")
 	}
 
 	for _, s := range servers {
@@ -275,7 +275,7 @@ func (h *HTTPServer) mcpServerUpdate(ctx context.Context, servers []*ai.MCPServe
 	}
 	if h.touchesSelfManagedMCPServers(servers, nil) {
 		return api.NewResponseWithMsg(apimodel.Code_NotAllowedAccess,
-			"Pole 自身 MCP 是系统投影，只能通过管理员 System Configuration 修改")
+			"Pole MCP 由控制面自动登记，地址由 bootstrap.mcp.endpoint 配置")
 	}
 
 	for _, s := range servers {
@@ -297,7 +297,7 @@ func (h *HTTPServer) mcpServerDelete(ctx context.Context, ids []string) *apimode
 	}
 	if h.touchesSelfManagedMCPServers(nil, ids) {
 		return api.NewResponseWithMsg(apimodel.Code_NotAllowedAccess,
-			"Pole 自身 MCP 是系统投影，只能通过管理员 System Configuration 修改")
+			"Pole MCP 由控制面自动登记，地址由 bootstrap.mcp.endpoint 配置")
 	}
 
 	for _, id := range ids {

@@ -27,15 +27,9 @@ import (
 	"github.com/pole-io/pole-server/pkg/service"
 )
 
-var (
-	clientFilterAttributes = map[string]struct{}{
-		"type":    {},
-		"host":    {},
-		"limit":   {},
-		"offset":  {},
-		"version": {},
-	}
-)
+func (s *Server) GetReportClients(ctx context.Context, query map[string]string) *apimodel.BatchQueryResponse {
+	return s.nextSvr.GetReportClients(ctx, query)
+}
 
 // RegisterInstance create one instance by client
 func (s *Server) RegisterInstance(ctx context.Context, req *apiservice.Instance) *apimodel.Response {

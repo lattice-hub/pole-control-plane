@@ -11,13 +11,6 @@ const ai: IRouter[] = [
     },
     children: [
       {
-        path: 'agent',
-        redirect: '/agent',
-        meta: {
-          hidden: true,
-        },
-      },
-      {
         path: 'a2a',
         Component: lazy(() => import('pages/AI/A2A')),
         meta: {

@@ -37,7 +37,7 @@ assert.doesNotMatch(namespacePage, /systemNamespaceSection/,
   '系统空间不得继续作为业务表格下方的纵向第二分区');
 assert.match(namespacePage, /新建业务环境/,
   '创建入口必须明确只创建业务环境');
-assert.match(namespacePage, /维护系统配置[\s\S]*查看 MCP[\s\S]*查看 Agent/,
+assert.match(namespacePage, /维护系统配置[\s\S]*查看 MCP[\s\S]*查看 A2A Agent/,
   '系统空间必须提供可发现的专用维护入口');
 assert.match(namespacePage, /查看系统服务[\s\S]*查看配置资源/,
   '系统空间必须提供原始服务与配置资源入口');

@@ -2,7 +2,7 @@
 title: 访问控制与认证系统
 tags: [auth, security]
 links: [business-rules, adr-console-oidc-identity-source, adr-managed-service-identity-authentication, architecture, index, patterns, adr-pole-self-management-control-loop]
-updated: 2026-08-20
+updated: 2026-12-26
 sources: 9
 ---
 
@@ -160,7 +160,7 @@ pkg/config/interceptor/paramcheck/
 
 ## 自管理系统身份
 
-`pole-self-manager` 是进程内确定性协调器的固定执行身份，不是可登录用户或管理员角色，也不签发可交给 Agent 的 Token。它只能收敛 Pole 自身 MCP/A2A Registry 投影，并在管理员保存 desired state 后记录 Agent 配置的自动执行主体；管理员仍是唯一配置主体。完整边界见 [[adr-pole-self-management-control-loop]]。
+`pole-self-manager` 是进程内协调器的固定执行身份，不可登录，不持有管理员 Token。产品保留 Pole 自身 MCP 服务与工具目录的登记权限。原实现还负责内置对话服务的 A2A 投影和配置自动应用，这两项职责已从代码移除。完整边界见 [[adr-pole-self-management-control-loop]]。
 
 ## 相关页面
 

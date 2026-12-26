@@ -30,12 +30,11 @@ secrets:
   mysqlPassword: ""
   consoleJwtSecret: ""
   authSalt: ""
-  systemSecretMasterKey: ""
-  selfManagerProbeKey: ""
   ossAccessKeyId: ""
   ossAccessKeySecret: ""
 
 controlPlane:
+  mcpEndpoint: ""
   replicas: 1
   service:
     type: ClusterIP

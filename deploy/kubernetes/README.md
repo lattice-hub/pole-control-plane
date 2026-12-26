@@ -34,13 +34,17 @@ POLE_AUTH_SALT='16-or-24-or-32-byte-salt' \
 ./deploy/kubernetes/deploy-local.sh
 ```
 
+控制面通过 `bootstrap.mcp.endpoint` 登记自身 MCP 地址。容器使用 `POLE_MCP_ENDPOINT` 覆盖该值，默认清单指向集群内控制面服务。外部客户端应使用可访问的控制面地址和 `/ai/mcp/v1/sse` 路径。
+
 ## 访问与验证
 
 本地部署完成后优先使用域名访问：
 
 ```text
 http://pole.localhost/
-http://pole.localhost/agent
+http://pole.localhost/ai/a2a
+http://pole.localhost/ai/mcps
+http://pole.localhost/ai/skills
 ```
 
 `.localhost` 由浏览器和系统解析到本机，不需要修改 `/etc/hosts`。`HTTPRoute` 位于 `tidemind` namespace；`pole-system` 中的 `ReferenceGrant` 按来源 namespace 和目标 Service 收敛授权，只允许 `tidemind` 的 HTTPRoute 引用 `pole-control-plane:8080`，不会暴露 GreptimeDB、Collector、Limiter 运维端口或 MySQL。集群内 SDK 通过 `pole-limiter:8101` 使用限流协议，Console 通过内部 `8102` 查询租约运行态。

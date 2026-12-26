@@ -125,9 +125,6 @@ func (m *Manager) ManagedReleases(ctx context.Context, component, domain string)
 func (m *Manager) EnrichManagedDesired(ctx context.Context, settings []systemconfig.EffectiveSetting) {
 	scopes := map[string][]int{}
 	for index := range settings {
-		if settings[index].Domain == AgentDomain {
-			continue
-		}
 		key := string(settings[index].Component) + "\x00" + settings[index].Domain
 		scopes[key] = append(scopes[key], index)
 	}
@@ -180,9 +177,6 @@ func managedRevisionView(revision *store.SystemConfigRevision) (*ManagedRevision
 
 func validateManagedValues(component, domain string, settings []systemconfig.EffectiveSetting,
 	input map[string]any) (map[string]any, error) {
-	if component == AgentComponent && domain == AgentDomain {
-		return nil, errors.New("Agent 领域必须使用受控编辑器")
-	}
 	definitions := make(map[string]systemconfig.SettingDefinition, len(settings))
 	for _, setting := range settings {
 		if string(setting.Component) == component && setting.Domain == domain {

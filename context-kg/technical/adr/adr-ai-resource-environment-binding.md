@@ -2,7 +2,7 @@
 title: ADR：Agent 与 MCP 逻辑定义及环境实例显式关联
 tags: [adr, ai, agent, mcp, namespace, domain-model]
 links: [ai-features, namespace, terminology, domain-models, business-rules, adr-a2a-agent-registry, adr-console-agent-resource-workbench, adr-logical-service-environment-binding, adr-system-namespace-kind]
-updated: 2026-07-29
+updated: 2026-12-26
 sources: 16
 ---
 
@@ -10,16 +10,13 @@ sources: 16
 
 ## 状态
 
-Accepted。
+A2A Agent 与 MCP 服务的资源定义、环境实例和绑定规则继续有效。内置工作台会话作用域已于 2026-12-26 随 [[adr-console-agent-resource-workbench]] 退出设计。
 
 ## 背景
 
 MCP Server 与 A2A Agent 已按 `namespace + name` 登记，但同一能力在开发、测试和生产环境
 中的记录没有稳定的跨环境身份。仅靠同名聚合无法支持运行名变化，也会把 Endpoint、后端服务、
 凭证、Agent Card 和 Tool Catalog 等环境运行事实错误提升为全局定义。
-
-Console Pole Agent 则是当前 Pole 安装实例的系统能力，不应在每个业务环境复制；但它当前允许
-缺少明确 Namespace scope 的对话和工具调用，无法形成可靠的环境安全边界。
 
 ## 决策
 
@@ -40,25 +37,13 @@ Console Pole Agent 则是当前 Pole 安装实例的系统能力，不应在每�
 ## 环境与引用不变量
 
 - `namespace` 是环境实例归属，不新增重复的 `environment` 字段。
-- `pole-system` 中的 Pole MCP 与 Pole Agent A2A 投影属于 SYSTEM Namespace，不进入业务
+- `pole-system` 中的 Pole MCP 属于 SYSTEM Namespace，不进入业务
   跨环境聚合，也不允许用户绑定到业务逻辑定义。
 - Agent/MCP 绑定 Pole 服务时，稳定 `service_id` 是权威引用，Namespace 与服务名只作为展示
   快照。默认只允许绑定同 Namespace 的有效环境服务。
 - 跨 Namespace 调用不是普通表单选项；未来如需开放，必须使用独立策略显式授权、审计并默认
   失败关闭。
 - Namespace 或 Service 删除必须检查 AI 环境实例和后端引用，不能留下悬空关系。
-
-## Pole Agent 调用作用域
-
-Pole Agent 本体继续属于 `pole-system`，但每个 Turn 必须携带强类型 Namespace scope：
-
-- 普通会话是单环境作用域，且只能包含一个可访问的 BUSINESS Namespace。
-- 显式跨环境模式只允许读取、比较等只读能力；任何变更提案必须收敛到单一 Namespace。
-- 资源上下文的 Namespace 必须属于 Turn scope。
-- 服务端必须使用当前 Actor 身份解析可访问的 BUSINESS Namespace 目录，再接受 Turn scope；
-  客户端传入的 Namespace 列表和 Prompt 均不是授权依据。
-- 工具会话在调用 seam 强制注入或校验 Namespace；Prompt 提示不能替代服务端安全校验。
-- A2A 调用必须显式传递相同 scope，不能从 Pole Agent 位于 `pole-system` 推断业务目标环境。
 
 ## 兼容与迁移
 
@@ -78,7 +63,7 @@ Pole Agent 本体继续属于 `pole-system`，但每个 Turn 必须携带强类�
 - Console 可以统一提供“逻辑定义 → 环境实例 → Tool/Card/运行状态”的跨环境视图。
 - 环境实例改名不再改变跨环境身份，环境差异也不会污染全局定义。
 - 逻辑定义管理权、环境实例管理权和实际调用权保持分离。
-- 首期需要增加控制面 Store/API、数据库迁移、删除保护和 Agent scope 校验，但不需要修改
+- 首期需要增加控制面 Store/API、数据库迁移和删除保护，但不需要修改
   旧 MCP/A2A 运行协议。
 
 ## 相关页面

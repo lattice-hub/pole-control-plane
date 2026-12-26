@@ -2,7 +2,7 @@
 title: pole-control-plane 知识库
 tags: [meta, index]
 links: [schema, log]
-updated: 2026-10-10
+updated: 2026-12-27
 sources: 0
 ---
 
@@ -18,8 +18,8 @@ sources: 0
 
 正式统一v1已恢复六种客户端标签匹配，合同与真实验证边界见 [[adr-config-template-values-unification]]、[[config-six-match]] 和 [[todo]]。
 
-- [[todo]] — 当前任务计划、进度、review、部署、布局验收和验证记录；含统一配置 v1 契约、管理 HTTP/客户端 Discover 请求响应边界与核心首批实现验证、配置管理 HTML 交互原型、模板正文优先与按需变量/设置、现有 Fluent 设计对齐及浏览器验证、创建服务抽屉修整、真实操作页、治理P1/三项P2修复、OrbStack revision13验收与临时资源清理、配置中心独立交互原型、发布/客户端查看闭环、发布Step与原式标签条件行、灰度标签在类型下内联、原型同步六匹配、正式页面/共享正文与环境取值落地及OrbStack验收 | tasks, todo
-- [[lessons]] — 用户纠正后的命名、交付、抽屉与配置交互；含独立选组预览、后缀格式、编辑区视口填充与发布/消费路径完整性规则 | tasks, lessons
+- [[todo]] — 本轮 develop 交付范围、Console 未登录与国际化修复及 OrbStack revision 29 验收、SDK 客户端列表 HTTP 修复与 OrbStack revision 28 上报验收、OrbStack revision 26 工作台下线、MCP 工具和客户端缓存验收、桌面控制台 AI 工具范围、任务计划、进度、review、部署、布局验收和验证记录；含统一配置 v1 契约、管理 HTTP/客户端 Discover 请求响应边界与核心首批实现验证、配置管理 HTML 交互原型、模板正文优先与按需变量/设置、现有 Fluent 设计对齐及浏览器验证、创建服务抽屉修整、真实操作页、治理P1/三项P2修复、OrbStack revision13验收与临时资源清理、配置中心独立交互原型、发布/客户端查看闭环、发布Step与原式标签条件行、灰度标签在类型下内联、原型同步六匹配、正式页面/共享正文与环境取值落地及OrbStack验收 | tasks, todo
+- [[lessons]] — 桌面端设计范围、AI 资源目录与内置工作台的边界、命名、交付、抽屉与配置交互，含独立选组预览、后缀格式、编辑区视口填充与发布/消费路径完整性规则 | tasks, lessons
 
 ## 业务知识域（business/）
 
@@ -66,7 +66,7 @@ sources: 0
 - [[cache-layer]] — 缓存子类型、增量刷新循环、AI 缓存子包与按需开启机制 | cache, performance
 - [[auth-system]] — 认证授权插件、Token 与 Console Session 边界 | auth, security
 - [[common-infra]] — 日志、EventHub、Batch Controller、OTel 指标、同步原语与通用工具 | infra, logging, eventhub
-- [[ai-features]] — MCP、A2A、Pole Agent 与 Skill Marketplace | ai, mcp, a2a, skill, marketplace
+- [[ai-features]] — A2A Agent、MCP 服务、Skill 市场、Pole MCP 接入与命名空间更新约定 | ai, mcp, a2a, skill, marketplace
 
 ### 技术约定（technical/conventions/）
 
@@ -90,16 +90,16 @@ sources: 0
 - [[adr-config-template-labels-sensitive-values]] — 模板目录标签与逐参数 Value 加密存储 | adr, config, template, labels, encryption, security
 - [[adr-instance-active-healthcheck]] — Console 实例 TCP/HTTP 主动健康检查 | adr, service, healthcheck, tcp, http
 - [[adr-console-fluent-ui-design-system]] — Console Fluent UI v9 设计系统与复合查询交互规范 | adr, console, frontend, fluent-ui, design-system
-- [[adr-console-agent-resource-workbench]] — Pole Agent 真实 LLM/MCP 运行时与资源确认待发布 | adr, ai, agent, console, governance, config
-- [[adr-system-configuration-control-plane]] — 64 项字段级配置策略、协议默认环境热切换、desired/effective 状态与实例回执 | adr, config, runtime, console, operations
-- [[adr-pole-self-management-control-loop]] — Pole 自身 MCP/A2A 注册、Prompt 自动应用与系统身份协调 | adr, ai, mcp, a2a, agent, prompt, automation
+- [[adr-console-agent-resource-workbench]] — 内置工作台已下线，保留历史记录 | adr, ai, agent, console, governance, config
+- [[adr-system-configuration-control-plane]] — 通用系统配置、字段级配置策略、协议默认环境热切换、desired/effective 状态与实例回执 | adr, config, runtime, console, operations
+- [[adr-pole-self-management-control-loop]] — 自身 MCP 地址、工具目录同步与旧版内置卡片兼容 | adr, ai, mcp, a2a, agent, prompt, automation
 - [[adr-local-pebble-protobuf-value-cache]] — Pebble 本地缓存与 .pole_data 布局 | adr, cache, pebble, protobuf, performance
 - [[adr-unified-process-mode-and-limiter-integration]] — 单一制品、多进程模式与 Limiter 独立部署边界 | adr, runtime, limiter, deploy, process
 - [[adr-console-limiter-source-layout-and-embedded-web]] — Console/Limiter 源码归属与前端嵌入制品 | adr, architecture, console, limiter, frontend, embed, build
 - [[adr-logical-service-environment-binding]] — 控制面逻辑服务与环境服务显式关联 | adr, service, namespace, domain-model, console
 - [[adr-system-namespace-kind]] — 业务环境与 Pole 内部系统空间类型化 | adr, namespace, environment, system, console
 - [[adr-environment-promotion-topology]] — 全局晋升 DAG、lane 回归与跨资源 Bundle | adr, namespace, environment, promotion, lane, release, console
-- [[adr-ai-resource-environment-binding]] — Agent/MCP 逻辑定义、环境实例与调用作用域 | adr, ai, agent, mcp, namespace, domain-model
+- [[adr-ai-resource-environment-binding]] — A2A Agent 与 MCP 的逻辑定义和环境实例绑定 | adr, ai, agent, mcp, namespace, domain-model
 - [[adr-plugin-extension-registry]] — 官方插件装配、隔离与销毁契约 | adr, plugin, registry, extension, runtime
 - [[adr-skill-marketplace-federation]] — 多源 Skill、Bundle 与 CLI 边界 | adr, ai, skill, marketplace, registry, supply-chain, cli
 
@@ -143,7 +143,7 @@ sources: 0
 | RPC-first 治理范围与外部资源边界 | [[adr-rpc-first-governance-scope]] |
 | 服务间托管身份与凭证 | [[adr-managed-service-identity-authentication]] |
 | 管理后台运维操作 | [[admin]] |
-| MCP 如何运作 | [[ai-features]] |
+| A2A、MCP、Skill 的边界与 Pole MCP 接入方式 | [[ai-features]] |
 | Skill Marketplace 如何发布与分发 | [[skill-marketplace]]、[[adr-skill-marketplace-federation]] |
 | Pole 如何自动注册和管理自身能力 | [[adr-pole-self-management-control-loop]] |
 | System Configuration 如何发布 | [[adr-system-configuration-control-plane]] |

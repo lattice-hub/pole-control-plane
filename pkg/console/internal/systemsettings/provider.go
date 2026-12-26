@@ -7,17 +7,6 @@ import (
 	"github.com/pole-io/pole-server/pkg/systemconfig"
 )
 
-const (
-	DefaultAgentProposalTTL     = consoleconfig.DefaultAgentProposalTTL
-	DefaultAgentUpstreamTimeout = consoleconfig.DefaultAgentUpstreamTimeout
-)
-
-type Config = consoleconfig.Config
-type WebServer = consoleconfig.WebServer
-type JWT = consoleconfig.JWT
-type AgentConfig = consoleconfig.AgentConfig
-type AgentModelConfig = consoleconfig.AgentModelConfig
-
 func NewSystemSettingsProvider(cfg *consoleconfig.Config) (systemconfig.EffectiveProvider, error) {
 	sources := cfg.SystemConfigSources.Clone()
 	if cfg.ObservabilityQuery.Provider == "" {
@@ -29,33 +18,6 @@ func NewSystemSettingsProvider(cfg *consoleconfig.Config) (systemconfig.Effectiv
 	if cfg.ObservabilityQuery.Timeout == "" {
 		sources.MarkCompiledDefault("observabilityQuery.timeout")
 	}
-	if cfg.Agent.RuntimeMode == "" {
-		sources.MarkCompiledDefault("agent.runtimeMode")
-	}
-	if cfg.Agent.Definition.ID == "" {
-		sources.MarkCompiledDefault("agent.definition.id")
-	}
-	if cfg.Agent.Definition.SystemPrompt.BuiltinVersion == "" {
-		sources.MarkCompiledDefault("agent.definition.systemPrompt.builtinVersion")
-	}
-	if cfg.Agent.Model.Provider == "" {
-		sources.MarkCompiledDefault("agent.model.provider")
-	}
-	if cfg.Agent.Model.Model == "" {
-		sources.MarkCompiledDefault("agent.model.model")
-	}
-	if cfg.Agent.Model.Timeout <= 0 {
-		sources.MarkCompiledDefault("agent.model.timeout")
-	}
-	if cfg.Agent.MCP.Endpoint == "" {
-		sources.MarkCompiledDefault("agent.mcp.endpoint")
-	}
-	if cfg.Agent.ProposalTTL <= 0 {
-		sources.MarkCompiledDefault("agent.proposalTTL")
-	}
-	if cfg.Agent.UpstreamTimeout <= 0 {
-		sources.MarkCompiledDefault("agent.upstreamTimeout")
-	}
 	observability := func() observabilityValues {
 		value := cfg.ObservabilityQuery.Normalize()
 		return observabilityValues{
@@ -63,7 +25,6 @@ func NewSystemSettingsProvider(cfg *consoleconfig.Config) (systemconfig.Effectiv
 			database: value.Database, timeout: value.Timeout,
 		}
 	}
-	agent := cfg.Agent.Normalize()
 	registrations := []systemconfig.Registration{
 		consoleSetting("console.logger.level", "logging", "日志级别", "logger.level", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return cfg.Logger.Level }),
 		consoleSetting("console.logger.rotation_max_size", "logging", "单文件大小上限", "logger.RotationMaxSize", systemconfig.ValueTypeInteger, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return cfg.Logger.RotationMaxSize }),
@@ -85,19 +46,6 @@ func NewSystemSettingsProvider(cfg *consoleconfig.Config) (systemconfig.Effectiv
 		consoleSetting("console.observability.endpoint", "observability", "观测查询地址", "observabilityQuery.endpoint", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityInternal, func() any { return observability().endpoint }),
 		consoleSetting("console.observability.database", "observability", "观测数据库", "observabilityQuery.database", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityInternal, func() any { return observability().database }),
 		consoleSetting("console.observability.timeout", "observability", "观测查询超时", "observabilityQuery.timeout", systemconfig.ValueTypeDuration, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return observability().timeout }),
-		consoleSetting("console.agent.runtime_mode", "agent", "当前运行模式", "agent.runtimeMode", systemconfig.ValueTypeString, systemconfig.BootstrapOnly, systemconfig.SensitivityPublic, func() any { return agent.RuntimeMode }),
-		consoleSetting("console.agent.definition_id", "agent", "Agent ID", "agent.definition.id", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return agent.Definition.ID }),
-		consoleSetting("console.agent.prompt_builtin_version", "agent", "内置 Prompt 版本", "agent.definition.systemPrompt.builtinVersion", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return agent.Definition.SystemPrompt.BuiltinVersion }),
-		consoleSetting("console.agent.prompt_operator_instructions", "agent", "Operator Instructions", "agent.definition.systemPrompt.operatorInstructions", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityInternal, func() any { return agent.Definition.SystemPrompt.OperatorInstructions }),
-		consoleSetting("console.agent.model_provider", "agent", "LLM Provider", "agent.model.provider", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return agent.Model.Provider }),
-		consoleSetting("console.agent.model_base_url", "agent", "LLM Gateway 地址", "agent.model.baseURL", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityInternal, func() any { return agent.Model.BaseURL }),
-		consoleSetting("console.agent.model_name", "agent", "模型", "agent.model.model", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return agent.Model.Model }),
-		consoleSetting("console.agent.model_api_key", "agent", "LLM API Key", "agent.model.apiKey", systemconfig.ValueTypeSecret, systemconfig.RestartRequired, systemconfig.SensitivitySecret, func() any { return agent.Model.APIKey }),
-		consoleSetting("console.agent.model_timeout", "agent", "模型请求超时", "agent.model.timeout", systemconfig.ValueTypeDuration, systemconfig.RestartRequired, systemconfig.SensitivityPublic, func() any { return agent.Model.Timeout }),
-		consoleSetting("console.agent.mcp_endpoint", "agent", "Pole MCP Endpoint", "agent.mcp.endpoint", systemconfig.ValueTypeString, systemconfig.RestartRequired, systemconfig.SensitivityInternal, func() any { return agent.MCP.Endpoint }),
-		consoleSetting("console.agent.mcp_tool_allowlist", "agent", "MCP 工具白名单", "agent.mcp.toolAllowlist", systemconfig.ValueTypeList, systemconfig.RestartRequired, systemconfig.SensitivityInternal, func() any { return agent.MCP.ToolAllowlist }),
-		consoleSetting("console.agent.proposal_ttl", "agent", "提案有效期", "agent.proposalTTL", systemconfig.ValueTypeDuration, systemconfig.GuardedHotReload, systemconfig.SensitivityPublic, func() any { return agent.ProposalTTL }),
-		consoleSetting("console.agent.upstream_timeout", "agent", "资源工具上游超时", "agent.upstreamTimeout", systemconfig.ValueTypeDuration, systemconfig.GuardedHotReload, systemconfig.SensitivityPublic, func() any { return agent.UpstreamTimeout }),
 	}
 	systemconfig.ApplyEditPolicies(registrations, consoleSystemSettingPolicies())
 	return systemconfig.NewRegistry(registrations, sources)
@@ -117,11 +65,6 @@ func consoleSystemSettingPolicies() map[string]systemconfig.EditPolicy {
 	restart := func(description string, validation systemconfig.Validation) systemconfig.EditPolicy {
 		return systemconfig.EditPolicy{
 			Editable: true, Reason: "发布后进入待重启状态", Description: description, Validation: validation,
-		}
-	}
-	guarded := func(description string, validation systemconfig.Validation) systemconfig.EditPolicy {
-		return systemconfig.EditPolicy{
-			Editable: true, Reason: "发布前校验并受控热更新", Description: description, Validation: validation,
 		}
 	}
 	return map[string]systemconfig.EditPolicy{
@@ -154,22 +97,6 @@ func consoleSystemSettingPolicies() map[string]systemconfig.EditPolicy {
 		"console.observability.endpoint": restart("可观测查询服务的 HTTP 地址。", systemconfig.Validation{Required: true, Format: "url"}),
 		"console.observability.database": restart("可观测查询使用的数据库或 catalog。", required),
 		"console.observability.timeout":  restart("单次可观测查询超时。", duration("1s", "5m")),
-
-		"console.agent.runtime_mode":                 locked("Agent 运行模式属于能力装配边界", "当前仅支持 llm 运行模式。"),
-		"console.agent.definition_id":                guarded("Agent 的稳定标识。", required),
-		"console.agent.prompt_builtin_version":       guarded("内置系统 Prompt 版本。", required),
-		"console.agent.prompt_operator_instructions": guarded("叠加到内置系统 Prompt 的管理员指令。", systemconfig.Validation{}),
-		"console.agent.model_provider": guarded("LLM Gateway 的协议提供方。", systemconfig.Validation{
-			Required: true, Options: []string{"openai-compatible"},
-		}),
-		"console.agent.model_base_url":     guarded("LLM Gateway 的 OpenAI 兼容地址。", systemconfig.Validation{Required: true, Format: "url"}),
-		"console.agent.model_name":         guarded("Agent 调用的模型名。", required),
-		"console.agent.model_api_key":      guarded("由 Pole Secret Store 托管的 LLM Gateway 凭证。", systemconfig.Validation{Required: true}),
-		"console.agent.model_timeout":      guarded("单次模型请求超时。", duration("1s", "5m")),
-		"console.agent.mcp_endpoint":       guarded("Pole MCP SSE Endpoint。", systemconfig.Validation{Required: true, Format: "url"}),
-		"console.agent.mcp_tool_allowlist": guarded("Agent 可以调用的 Pole MCP 工具集合。", systemconfig.Validation{}),
-		"console.agent.proposal_ttl":       guarded("Agent 变更提案的有效期。", duration("1m", "24h")),
-		"console.agent.upstream_timeout":   guarded("Agent 资源工具访问 Pole Server 的超时。", duration("1s", "5m")),
 	}
 }
 

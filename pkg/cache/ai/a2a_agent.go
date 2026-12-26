@@ -74,7 +74,7 @@ func (c *a2aAgentCache) realUpdate() (map[string]time.Time, int64, error) {
 	for _, agent := range agents {
 		mtime := parseA2ATime(agent.Mtime)
 		results[agent.Id] = mtime
-		if agent.Flag == 1 {
+		if agent.Flag == 1 || retiredConsoleCard(agent) {
 			c.removeA2AAgent(agent)
 			del++
 			continue
@@ -85,6 +85,12 @@ func (c *a2aAgentCache) realUpdate() (map[string]time.Time, int64, error) {
 
 	log.Infof("[Cache][A2AAgent] update agents, upsert: %d, delete: %d, total: %d", upsert, del, len(agents))
 	return results, int64(len(agents)), nil
+}
+
+func retiredConsoleCard(agent *aitypes.A2AAgent) bool {
+	return agent.Namespace == "pole-system" &&
+		agent.Metadata["managed_by"] == "pole-self-manager" &&
+		agent.Metadata["mcp_server"] == "pole-system/pole-control-plane"
 }
 
 func (c *a2aAgentCache) Clear() error {

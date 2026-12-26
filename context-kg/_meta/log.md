@@ -2,7 +2,7 @@
 title: 操作日志
 tags: [meta, log]
 links: [index, schema]
-updated: 2026-10-10
+updated: 2026-12-27
 sources: 0
 ---
 
@@ -2140,3 +2140,38 @@ sources: 0
 ## [2026-11-29] update | 配置分组与环境继承
 
 - 更新配置中心功能页、统一配置 ADR 与索引，记录独立创建分组、环境继承、历史同名接管及环境解绑约束。
+
+## [2026-12-26] update | 控制台桌面端设计范围
+
+- 在 [[lessons]] 记录控制台仅面向桌面的产品设计要求，同步更新索引。
+
+## [2026-12-26] update | AI 工具产品范围
+
+- 在 [[lessons]] 区分内置对话工作台与 A2A、MCP、Skill 三类独立资源，记录三类资源均保留的产品决定。
+- 在 [[ai-features]]、[[business-rules]]、[[terminology]] 和 [[config-center]] 同步桌面入口与外部 MCP 接入。将 [[adr-console-agent-resource-workbench]] 标为历史方案，更新 [[adr-ai-resource-environment-binding]] 和 [[adr-system-configuration-control-plane]] 的适用范围。
+- 在 [[adr-pole-self-management-control-loop]]、[[architecture]]、[[auth-system]] 和 [[configuration]] 区分保留的 MCP 登记与旧工作台配置。原型核查见 [[todo]]，未变更运行代码。
+
+## [2026-12-26] update | 移除内置工作台与修复 MCP 命名空间更新
+
+- 同步 [[ai-features]]、[[adr-console-agent-resource-workbench]]、[[adr-system-configuration-control-plane]] 和 [[adr-pole-self-management-control-loop]]，标明工作台已从源码移除，保留 A2A、MCP、Skill 及通用系统设置。记录 `update_namespaces` 的完整输入与批量校验约定。
+- 更新 [[configuration]]、[[kubernetes-production-sop]]、[[architecture]]、[[auth-system]] 和 [[adr-console-limiter-source-layout-and-embedded-web]]，说明 MCP 地址与旧版配置的升级边界。验证记录见 [[todo]]。
+
+## [2026-12-26] update | OrbStack 镜像升级与真实验收
+
+- 按用户要求在现有独立 Helm 环境验证工作台下线、保留的 AI 资源及 MCP 更新，部署边界、镜像和验收结果见 [[todo]]。
+
+## [2026-12-27] update | OrbStack revision 26 验收
+
+- 在 [[todo]] 记录真实 MCP 写入与回读、工具缓存增量合并、自注册稳定性、MySQL 客户端缓存修复和桌面浏览器验收。已清理本轮临时资源。
+
+## [2026-12-27] update | SDK 客户端 HTTP 查询
+
+- SDK 客户端列表两个 HTTP 入口已接入运维读取权限并返回 JSON。OrbStack revision 28 通过真实 HTTP 上报、数据库与查询核对、分页、更新和清理验收，详见 [[todo]]。
+
+## [2026-12-27] update | Console 认证与国际化
+
+- 在 [[todo]] 记录 Console 代理认证失败改为 HTTP 401、运行目录补齐语言文件、标准错误正文按请求语言翻译及 OrbStack revision 29 验收。
+
+## [2026-12-27] update | develop 交付范围
+
+- 在 [[todo]] 汇总工作台下线、MCP、客户端查询、Console 登录响应与国际化的交付检查，排除工作区内其他任务。

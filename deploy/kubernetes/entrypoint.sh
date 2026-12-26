@@ -148,7 +148,24 @@ export POLE_LIMITER_HTTP_BIND_IP_YAML="$(yaml_quote "${POLE_LIMITER_HTTP_BIND_IP
 export POLE_ENVIRONMENT_YAML="$(yaml_quote "${POLE_ENVIRONMENT}")"
 export POLE_NODE_ROLE_YAML="$(yaml_quote "${POLE_NODE_ROLE}")"
 
-mkdir -p "$(dirname "${dst}")" /app/logs/runtime /app/.pole_data/observability/otel-events
+config_dir="$(dirname "$dst")"
+mkdir -p "$config_dir" /app/logs/runtime /app/.pole_data/observability/otel-events
+
+case "$mode" in
+  control-plane|server|all|full)
+    mkdir -p "$config_dir/i18n"
+    for language in zh en; do
+      catalog="$config_dir/i18n/$language.toml"
+      if [ ! -e "$catalog" ]; then
+        ln -s "/app/conf/i18n/$language.toml" "$catalog"
+      fi
+      if [ ! -f "$catalog" ] || [ ! -r "$catalog" ] || [ ! -s "$catalog" ]; then
+        echo "missing or unreadable translation file: $catalog" >&2
+        exit 1
+      fi
+    done
+    ;;
+esac
 
 sed \
   -e 's|dbUser: ##DB_USER##|dbUser: ${MYSQL_USER_YAML}|g' \

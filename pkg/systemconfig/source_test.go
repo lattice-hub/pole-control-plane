@@ -42,21 +42,21 @@ func TestSourceIndexSubtreeMakesPathsRelative(t *testing.T) {
 
 func TestSourceIndexSourceAggregatesListEntries(t *testing.T) {
 	index, err := SourceIndexFromYAML([]byte(`
-agent:
+mcp:
   tools:
     - list_namespaces
-    - ${TEST_AGENT_TOOL}
+    - ${TEST_MCP_TOOL}
   emptyTools: []
 `))
 	if err != nil {
 		t.Fatalf("SourceIndexFromYAML() error = %v", err)
 	}
 
-	tools := index.Source("agent.tools")
-	if tools.Kind != SourceEnvironment || tools.Reference != "env:TEST_AGENT_TOOL" {
-		t.Fatalf("agent.tools source = %#v", tools)
+	tools := index.Source("mcp.tools")
+	if tools.Kind != SourceEnvironment || tools.Reference != "env:TEST_MCP_TOOL" {
+		t.Fatalf("mcp.tools source = %#v", tools)
 	}
-	if got := index.Source("agent.emptyTools"); got.Kind != SourceStaticFile {
-		t.Fatalf("agent.emptyTools source = %#v", got)
+	if got := index.Source("mcp.emptyTools"); got.Kind != SourceStaticFile {
+		t.Fatalf("mcp.emptyTools source = %#v", got)
 	}
 }

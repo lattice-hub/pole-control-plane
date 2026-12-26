@@ -68,7 +68,6 @@ export default (params) => {
           '/api/v1',
           '/ai/mcp/v1',
           '/ai/a2a/v1',
-          '/ai/agent/v1',
           '/observability/v1',
           '/system-config/v1',
         ].map((prefix) => [

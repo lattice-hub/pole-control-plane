@@ -18,12 +18,14 @@
 package ai
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/pole-io/pole-server/apis/store"
 	"github.com/pole-io/pole-server/pkg/common/syncs/container"
 	"github.com/pole-io/specification/source/go/api/v1/ai"
 )
@@ -379,32 +381,58 @@ func TestMCPServerCache_Lifecycle(t *testing.T) {
 	// 实际实现中可能需要关闭资源
 }
 
-// TestMCPServerCache_ToolAccess 测试工具访问
-// 注意：这是测试用例设计文档，实际实现需要开发人员完成
-func TestMCPServerCache_ToolAccess(t *testing.T) {
-	// 创建带工具的服务器
-	servers := []*ai.MCPServer{
-		{
-			Id:          "mcp-server-with-tools",
-			Name:        "server-with-tools",
-			Namespace:   "default",
-			Ports:       "8080",
-			Business:    "test",
-			Department:  "test",
-			Description: "Server with tools",
-			Revision:    "1.0.0",
-			Flag:        0,
-			Reference:   "",
-			Protocol:    "http",
-			Ctime:       formatMCPTime(time.Now()),
-			Mtime:       formatMCPTime(time.Now()),
-			ExportTo:    "",
-		},
-	}
+func TestMCPServerCacheToolDeltas(t *testing.T) {
+	cache := newCacheForTest([]*ai.MCPServer{{Id: "pole"}, {Id: "other"}})
+	list := &ai.MCPServerTool{Id: "a", McpServerId: "pole", Name: "list_namespaces"}
+	update := &ai.MCPServerTool{Id: "b", McpServerId: "pole", Name: "update_namespaces"}
+	other := &ai.MCPServerTool{Id: "c", McpServerId: "other", Name: "list_namespaces"}
+	cache.updateTools([]*ai.MCPServerTool{list, update, other})
+	original := cache.GetMCPServerTools("pole")
 
-	// 注意：实际实现中需要测试 GetMCPServerTools 方法
-	// 这里只是测试数据结构的兼容性
-	assert.Len(t, servers, 1)
+	changed := &ai.MCPServerTool{Id: "b", McpServerId: "pole", Name: "update_namespaces", InputSchema: "new"}
+	for i := 0; i < 2; i++ {
+		cache.updateTools([]*ai.MCPServerTool{changed})
+		assert.ElementsMatch(t, []*ai.MCPServerTool{list, changed}, cache.GetMCPServerTools("pole"))
+	}
+	beforeDelete := cache.GetMCPServerTools("pole")
+	added := &ai.MCPServerTool{Id: "d", McpServerId: "pole", Name: "get_config_state"}
+	cache.updateTools([]*ai.MCPServerTool{{Id: "a", McpServerId: "pole", Flag: 1}, added})
+	assert.ElementsMatch(t, []*ai.MCPServerTool{changed, added}, cache.GetMCPServerTools("pole"))
+	assert.ElementsMatch(t, []*ai.MCPServerTool{list, update}, original)
+	assert.ElementsMatch(t, []*ai.MCPServerTool{list, changed}, beforeDelete)
+	assert.Equal(t, []*ai.MCPServerTool{other}, cache.GetMCPServerTools("other"))
+
+	cache.removeMCPServer(&ai.MCPServer{Id: "pole"})
+	cache.updateTools([]*ai.MCPServerTool{changed})
+	assert.Empty(t, cache.GetMCPServerTools("pole"))
+}
+
+type mcpToolFetchStore struct {
+	store.Store
+	err error
+}
+
+func (s *mcpToolFetchStore) GetUnixSecond(time.Duration) (int64, error) { return 123, nil }
+
+func (s *mcpToolFetchStore) GetMoreMCPServers(time.Time, bool) ([]*ai.MCPServer, error) {
+	return []*ai.MCPServer{{Id: "pole"}}, nil
+}
+
+func (s *mcpToolFetchStore) GetMCPServerTools(time.Time, bool) ([]*ai.MCPServerTool, error) {
+	return []*ai.MCPServerTool{{Id: "a", McpServerId: "pole", Name: "list_namespaces"}}, s.err
+}
+
+func TestMCPServerCacheToolReadRetry(t *testing.T) {
+	src := &mcpToolFetchStore{err: errors.New("tools unavailable")}
+	cache := NewMCPServerCache(src, nil).(*mcpServerCache)
+	cursor := cache.OriginLastFetchTime()
+	assert.ErrorIs(t, cache.Update(), src.err)
+	assert.Equal(t, cursor, cache.OriginLastFetchTime())
+	assert.True(t, cache.IsFirstUpdate())
+	src.err = nil
+	assert.NoError(t, cache.Update())
+	assert.Len(t, cache.GetMCPServerTools("pole"), 1)
+	assert.False(t, cache.IsFirstUpdate())
 }
 
 // 辅助函数

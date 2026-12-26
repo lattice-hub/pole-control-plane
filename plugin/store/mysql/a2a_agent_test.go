@@ -35,24 +35,24 @@ func TestReplaceA2AAgentChildrenRevivesStableRows(t *testing.T) {
 	require.NoError(t, err)
 	baseTx := &BaseTx{Tx: tx}
 	agent := &aitypes.A2AAgent{
-		Id: "pole-agent",
+		Id: "orders-agent",
 		Interfaces: []*aitypes.A2AAgentInterface{{
-			Id: "interface-id", Url: "http://pole/ai/agent/a2a/v1",
+			Id: "interface-id", Url: "https://orders.example.com/a2a",
 			ProtocolBinding: "jsonrpc", ProtocolVersion: "0.3.0",
 		}},
 		Skills: []*aitypes.A2AAgentSkill{{
-			Id: "skill-row-id", SkillId: "pole-management", Name: "Pole 管理",
+			Id: "skill-row-id", SkillId: "order-status", Name: "订单查询",
 		}},
 	}
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE a2a_agent_interface SET flag = 1, mtime = sysdate() WHERE agent_id = ?`)).
 		WithArgs(agent.Id).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO a2a_agent_interface.*ON DUPLICATE KEY UPDATE").
-		WithArgs("interface-id", "pole-agent", "http://pole/ai/agent/a2a/v1", "jsonrpc", "0.3.0", "", uint32(0)).
+		WithArgs("interface-id", "orders-agent", "https://orders.example.com/a2a", "jsonrpc", "0.3.0", "", uint32(0)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE a2a_agent_skill SET flag = 1, mtime = sysdate() WHERE agent_id = ?`)).
 		WithArgs(agent.Id).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO a2a_agent_skill.*ON DUPLICATE KEY UPDATE").
-		WithArgs("skill-row-id", "pole-agent", "pole-management", "Pole 管理", "", "[]", "[]", "[]", "[]", "", uint32(0)).
+		WithArgs("skill-row-id", "orders-agent", "order-status", "订单查询", "", "[]", "[]", "[]", "[]", "", uint32(0)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectRollback()
 

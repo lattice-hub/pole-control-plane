@@ -15,7 +15,6 @@ import { resolve } from 'utils/path';
 import { useAppSelector } from 'modules/store';
 import { selectGlobal } from 'modules/global';
 import MenuLogo from './MenuLogo';
-import WorkspaceModeSwitch from './Header/WorkspaceModeSwitch';
 import Style from './Menu.module.less';
 import { useTranslation } from 'react-i18next';
 
@@ -132,31 +131,20 @@ export default memo((props: IMenuProps) => {
     [isAdmin],
   );
   const selectedValue = getSelectedMenuValue(location.pathname);
-  const isAgent = location.pathname === '/agent' || location.pathname.startsWith('/agent/');
 
   return (
-    <aside className={`${Style.fluentSidebar} ${isAgent ? Style.agentSidebar : ''} ${collapsed ? Style.collapsed : ''}`} aria-label="应用导航">
+    <aside className={`${Style.fluentSidebar} ${collapsed ? Style.collapsed : ''}`} aria-label="应用导航">
       {props.showLogo && <MenuLogo collapsed={collapsed} />}
-      {!isAgent ? (
-        <Nav
-          className={Style.fluentNav}
-          selectedValue={selectedValue}
-          openCategories={collapsed ? [] : categoryValues}
-          multiple
-          density="medium"
-          onNavItemSelect={(_, data) => navigate(String(data.value))}
-        >
-          <NavNodes routes={router} compact={collapsed} onNavigate={navigate} t={t} isAdmin={isAdmin} />
-        </Nav>
-      ) : (
-        <div
-          id="agent-session-sidebar-host"
-          className={Style.agentSessionHost}
-          data-collapsed={collapsed ? 'true' : 'false'}
-          aria-label="Agent 会话管理"
-        />
-      )}
-      <WorkspaceModeSwitch placement="sidebar" collapsed={collapsed} />
+      <Nav
+        className={Style.fluentNav}
+        selectedValue={selectedValue}
+        openCategories={collapsed ? [] : categoryValues}
+        multiple
+        density="medium"
+        onNavItemSelect={(_, data) => navigate(String(data.value))}
+      >
+        <NavNodes routes={router} compact={collapsed} onNavigate={navigate} t={t} isAdmin={isAdmin} />
+      </Nav>
       <footer className={Style.navFooter}>{collapsed ? version : `Lattice.Hub ${version}`}</footer>
     </aside>
   );

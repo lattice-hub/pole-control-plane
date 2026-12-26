@@ -71,7 +71,7 @@ export default memo(() => {
             </p>
             <h1 id="login-product-title">服务治理控制台</h1>
             <p className={Style.introDescription}>
-              统一管理服务发现、配置发布与治理策略，并通过 Agent 协助完成资源操作。
+              统一管理服务发现、配置发布、治理策略与 AI 资源。
             </p>
           </div>
         </section>

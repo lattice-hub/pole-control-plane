@@ -69,20 +69,17 @@ func NewRouter(config *bootstrap.Config, assets fs.FS) *gin.Engine {
 	AIA2ARouter(r, config)
 	// Skill Marketplace 管理请求
 	SkillMarketplaceRouter(r, config)
-	// Console Agent 资源变更工作台与系统配置共享同一个热更新 RuntimeManager。
-	workbench, agentRuntime, err := NewAgentRuntime(config)
-	if err != nil {
-		panic(fmt.Sprintf("initialize Pole Agent runtime: %v", err))
-	}
-	AgentRouter(r, config, workbench, agentRuntime)
 	// 指标监控接口
 	MetricsRouter(r, config)
 	// Limiter 租约运行态只通过 Console 认证代理暴露给产品界面。
 	LimiterRouter(r, config)
 	// OTel 可观测性查询接口，由 console 模块负责暴露。
 	ObservabilityRouter(r, config)
-	// 系统配置只读目录与当前有效值。
-	SystemConfigurationRouter(r, config, agentRuntime)
+	manager, err := newSystemConfigurationManager(config)
+	if err != nil {
+		panic(fmt.Sprintf("initialize system configuration: %v", err))
+	}
+	SystemConfigurationRouter(r, config, manager)
 
 	// SPA 路由回退，捕获所有非 API 路径的请求，返回 index.html 以支持前端路由
 	r.NoRoute(func(c *gin.Context) {
@@ -99,8 +96,8 @@ func NewRouter(config *bootstrap.Config, assets fs.FS) *gin.Engine {
 func isAPIPath(p string) bool {
 	apiPrefixes := []string{
 		"/v1/",
-		"/ai/agent/v1/",
-		"/ai/agent/a2a/",
+		"/.well-known/",
+		"/ai/agent/",
 		"/observability/v1/",
 		"/limiter/v1/",
 		"/system-config/v1/",

@@ -2,7 +2,7 @@
 title: Kubernetes 生产部署 SOP
 tags: [kubernetes, helm, ack, operations, backup]
 links: [configuration, adr-kubernetes-production-deployment]
-updated: 2026-08-18
+updated: 2026-12-26
 sources: 0
 ---
 
@@ -57,6 +57,10 @@ docker buildx imagetools inspect ghcr.io/lattice-hub/pole-control-plane:v1.0.0
 
 ## 4. 创建 namespace 与原生 Secret
 
+旧版本升级前备份原 Secret 与 Console 配置数据，以便需要时回滚。新版本无需为工作台提供主密钥或探针密钥。升级已有集群时保留存量凭证的备份，避免直接覆盖唯一副本。
+
+控制面在 `split` 和 `full` 两种模式下均自动登记本集群的 MCP Service 地址。需要从外部访问时，通过 `controlPlane.mcpEndpoint` 设置可访问的 SSE URL。多副本时，入口应将同一 MCP 会话的 SSE 和消息请求路由到同一实例。
+
 先创建 namespace：
 
 ```bash
@@ -71,8 +75,6 @@ MYSQL_USER=pole
 MYSQL_PWD=<随机强密码>
 CONSOLE_JWT_SECRET=<至少32字节随机值>
 AUTH_SALT=<16、24或32字节随机值>
-SYSTEM_SECRET_MASTER_KEY=<32随机字节的base64文本>
-SELF_MANAGER_PROBE_KEY=<随机强密码>
 OSS_ACCESS_KEY_ID=<最小权限RAM AccessKey ID>
 OSS_ACCESS_KEY_SECRET=<最小权限RAM AccessKey Secret>
 ```
@@ -86,7 +88,7 @@ kubectl -n pole-system create secret generic pole-runtime-secrets \
 kubectl -n pole-system get secret pole-runtime-secrets
 ```
 
-随后安全删除本地文件并确认 shell history、CI 日志和工单没有明文。Secret 必须包含上述九个 key；不要用 `kubectl get secret -o yaml` 作为验收截图。
+随后安全删除本地文件并确认 shell history、CI 日志和工单没有明文。Secret 必须包含上述七个 key。不要用 `kubectl get secret -o yaml` 作为验收截图。
 
 ## 5. 生成环境 values
 

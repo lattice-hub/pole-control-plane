@@ -19,6 +19,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -351,4 +352,72 @@ func backendAddress(rawURL string) string {
 		return "127.0.0.1:" + port
 	}
 	return strings.TrimPrefix(rawURL, "http://")
+}
+
+func TestReverseProxyForServerAuthenticationFailures(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("unexpected upstream request")
+	}))
+	defer backend.Close()
+	conf := testProxyConfig(backend.URL)
+	router := gin.New()
+	router.GET("/core/v1/clients", ReverseProxyForServer(&conf.PoleServer, conf))
+
+	for _, tt := range []struct {
+		name, user, token string
+		cookie            *http.Cookie
+	}{
+		{"anonymous", "", "", nil},
+		{"missing user", "", "valid-token", nil},
+		{"missing token", "user1", "", nil},
+		{"invalid session", "user1", "valid-token", &http.Cookie{Name: "jwt", Value: "invalid"}},
+		{"user mismatch", "user2", "", testJWTCookie(t, "user1", "token1", conf)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/core/v1/clients", nil)
+			req.Header.Set("X-Pole-User", tt.user)
+			req.Header.Set("Authorization", tt.token)
+			if tt.cookie != nil {
+				req.AddCookie(tt.cookie)
+			}
+			out := httptest.NewRecorder()
+			router.ServeHTTP(out, req)
+			require.Equal(t, http.StatusUnauthorized, out.Code)
+			var result struct {
+				Code int
+				Info string
+			}
+			require.NoError(t, json.Unmarshal(out.Body.Bytes(), &result))
+			require.Equal(t, http.StatusProxyAuthRequired, result.Code)
+			require.NotEmpty(t, result.Info)
+		})
+	}
+}
+
+func TestReverseProxyForServerPreservesBackendFailure(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "token1", r.Header.Get("Authorization"))
+		assert.Equal(t, "user1", r.Header.Get("X-Pole-User"))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"code":500000}`))
+	}))
+	defer backend.Close()
+	conf := testProxyConfig(backend.URL)
+	router := gin.New()
+	router.GET("/core/v1/clients", ReverseProxyForServer(&conf.PoleServer, conf))
+	console := httptest.NewServer(router)
+	defer console.Close()
+	req, err := http.NewRequest(http.MethodGet, console.URL+"/core/v1/clients", nil)
+	require.NoError(t, err)
+	req.Header.Set("X-Pole-User", "user1")
+	req.Header.Set("Authorization", "token1")
+	resp, err := console.Client().Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	var result struct{ Code int }
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
+	require.Equal(t, 500000, result.Code)
+	require.Empty(t, resp.Cookies())
 }

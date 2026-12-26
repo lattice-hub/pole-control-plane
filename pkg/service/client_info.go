@@ -19,7 +19,6 @@ package service
 
 import (
 	"context"
-	"sort"
 
 	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -39,6 +38,7 @@ type Client2Api func(client *types.Client) *apiservice.Client
 
 var (
 	clientFilterAttributes = map[string]struct{}{
+		"id":      {},
 		"type":    {},
 		"host":    {},
 		"limit":   {},
@@ -101,39 +101,30 @@ func (s *Server) asyncCreateClient(ctx context.Context, req *apiservice.Client) 
 	return nil
 }
 
-// GetReportClients create one instance
 func (s *Server) GetReportClients(ctx context.Context, query map[string]string) *apimodel.BatchQueryResponse {
-	searchFilters := make(map[string]string)
-	var (
-		offset, limit uint32
-		err           error
-	)
-
+	filters := make(map[string]string, len(query))
 	for key, value := range query {
 		if _, ok := clientFilterAttributes[key]; !ok {
-			log.Errorf("[Server][Client] attribute(%s) it not allowed", key)
 			return api.NewBatchQueryResponseWithMsg(apimodel.Code_InvalidParameter, key+" is not allowed")
 		}
-		searchFilters[key] = value
+		filters[key] = value
 	}
-
-	var total uint32
-
-	offset, limit, err = valid.ParseOffsetAndLimit(searchFilters)
+	offset, limit, err := valid.ParseOffsetAndLimit(filters)
 	if err != nil {
 		return api.NewBatchQueryResponse(apimodel.Code_InvalidParameter)
 	}
-
-	total, services, err := s.caches.Client().GetClientsByFilter(searchFilters, offset, limit)
+	if s.caches == nil {
+		return api.NewBatchQueryResponse(apimodel.Code_ClientAPINotOpen)
+	}
+	total, clients, err := s.caches.Client().GetClientsByFilter(filters, offset, limit)
 	if err != nil {
-		log.Errorf("[Server][Client][Query] req(%+v) store err: %s", query, err.Error())
+		log.Error("[Server][Client][Query] client cache query failed", zap.Error(err), utils.RequestID(ctx))
 		return api.NewBatchQueryResponse(storeapi.StoreCode2APICode(err))
 	}
-
 	resp := api.NewBatchQueryResponse(apimodel.Code_ExecuteSuccess)
 	resp.Amount = total
-	resp.Size = uint32(len(services))
-	resp.Data = enhancedClients2Api(services, client2Api)
+	resp.Size = uint32(len(clients))
+	resp.Data = enhancedClients2Api(clients, client2Api)
 	return resp
 }
 
@@ -178,42 +169,24 @@ func ClientEquals(client1 *apiservice.Client, client2 *apiservice.Client) bool {
 	if client1.GetLocation().GetCampus() != client2.GetLocation().GetCampus() {
 		return false
 	}
-	if len(client1.Stat) != len(client2.Stat) {
+	if len(client1.GetStat()) != len(client2.GetStat()) {
 		return false
 	}
-
-	sortStat := func(stat []*apiservice.StatInfo) {
-		sort.Slice(stat, func(i, j int) bool {
-			if client1.Stat[i].GetTarget() != client1.Stat[j].GetTarget() {
-				return client1.Stat[i].GetTarget() < client1.Stat[j].GetTarget()
-			}
-			if client1.Stat[i].GetPort() != client1.Stat[j].GetPort() {
-				return client1.Stat[i].GetPort() < client1.Stat[j].GetPort()
-			}
-			if client1.Stat[i].GetPath() != client1.Stat[j].GetPath() {
-				return client1.Stat[i].GetPath() < client1.Stat[j].GetPath()
-			}
-			return client1.Stat[i].GetProtocol() < client1.Stat[j].GetProtocol()
-		})
+	statKey := func(stat *apiservice.StatInfo) types.ClientStatStore {
+		return types.ClientStatStore{
+			Target: stat.GetTarget(), Port: stat.GetPort(), Path: stat.GetPath(), Protocol: stat.GetProtocol(),
+		}
 	}
-
-	// 针对 client1 和 client2 的 stat 进行排序
-	sortStat(client1.Stat)
-	sortStat(client2.Stat)
-
-	for i := 0; i < len(client1.Stat); i++ {
-		if client1.Stat[i].GetTarget() != client2.Stat[i].GetTarget() {
+	counts := make(map[types.ClientStatStore]int, len(client1.GetStat()))
+	for _, stat := range client1.GetStat() {
+		counts[statKey(stat)]++
+	}
+	for _, stat := range client2.GetStat() {
+		key := statKey(stat)
+		if counts[key] == 0 {
 			return false
 		}
-		if client1.Stat[i].GetPort() != client2.Stat[i].GetPort() {
-			return false
-		}
-		if client1.Stat[i].GetPath() != client2.Stat[i].GetPath() {
-			return false
-		}
-		if client1.Stat[i].GetProtocol() != client2.Stat[i].GetProtocol() {
-			return false
-		}
+		counts[key]--
 	}
 	return true
 }

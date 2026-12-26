@@ -1,5 +1,4 @@
 import React, { memo, useEffect } from 'react';
-import { useLocation } from 'components/Router';
 import { Drawer, Layout } from 'components/Fluent';
 import throttle from 'lodash/throttle';
 import { useAppSelector, useAppDispatch } from 'modules/store';
@@ -12,11 +11,9 @@ import { hydrateSession } from 'modules/user/login';
 export default memo(() => {
   const globalState = useAppSelector(selectGlobal);
   const dispatch = useAppDispatch();
-  const location = useLocation();
   const { isLogin, sessionResolved } = useAppSelector((state) => state.userLogin);
 
   const AppContainer = AppLayout[globalState.isFullPage ? ELayout.fullPage : globalState.layout];
-  const workspaceMode = location.pathname === '/agent' || location.pathname.startsWith('/agent/') ? 'agent' : 'console';
 
   useEffect(() => {
     if (isLogin && !sessionResolved) {
@@ -59,7 +56,7 @@ export default memo(() => {
 
   return (
     <Layout className={Style.panel}>
-      <AppContainer key={workspaceMode} />
+      <AppContainer />
       <Drawer
         destroyOnClose
         visible={globalState.setting}

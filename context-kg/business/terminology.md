@@ -2,7 +2,7 @@
 title: 领域术语表
 tags: [business, terminology]
 links: [domain-models, business-rules, auth-system, skill-marketplace, adr-skill-marketplace-federation, adr-console-agent-resource-workbench, adr-system-configuration-control-plane, adr-rpc-first-governance-scope, adr-service-contract-reporting-and-visualization, adr-logical-service-environment-binding, adr-system-namespace-kind, adr-ai-resource-environment-binding, adr-config-template-client-rendering, adr-environment-promotion-topology, adr-config-template-values-unification]
-updated: 2026-10-03
+updated: 2026-12-26
 sources: 0
 ---
 
@@ -46,9 +46,7 @@ sources: 0
 | MCP 环境实例 | MCP Deployment | 某个 Namespace 中可调用的 MCP Server 登记，承载 Endpoint、Tool 快照和后端绑定 |
 | Agent 逻辑定义 | Agent Definition | 由控制面稳定 ID 标识的跨环境 Agent 能力身份，不等同于某个环境的 Agent Card |
 | Agent 环境实例 | Agent Deployment | 某个 Namespace 中可调用的 A2A Agent 登记，承载 Endpoint、Card、技能和后端绑定 |
-| Pole Agent | Pole Agent | Console 提供的一等对话主体，内部使用模型和 MCP 工具操作 Pole，写操作必须等待人工确认 |
-| Pole Agent Profile | Pole Agent Profile | Pole Agent 的版本化行为配置，包含 Prompt、模型 profile、MCP 工具集和运行限制，不包含密钥明文 |
-| Agent 调用作用域 | Agent Namespace Scope | 单次 Pole Agent Turn 可读取或修改的显式 Namespace 集合；普通写操作只能作用于一个环境 |
+| Pole MCP | Pole MCP Server | Pole 向外部客户端提供控制面工具的服务，工具目录与自身服务登记同步 |
 | Skill 发布者 | Skill Publisher | 拥有稳定 slug、成员授权、信任状态和版本化签名公钥的 Marketplace 发布身份；不等同于 Namespace |
 | Skill | Agent Skill | 以 `publisher/name` 定位的可发布逻辑资产；不等同于 MCP Tool 或 A2A Agent Card 中的能力声明 |
 | Skill Release | Skill Release | 精确绑定 SemVer、Bundle SHA-256、来源和审核证据的不可变发布版本 |

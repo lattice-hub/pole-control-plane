@@ -19,7 +19,6 @@
   "menu.configurationGroups": "Configuration Groups",
   "menu.configurationFiles": "Configuration Files",
   "menu.discovery.k8s": "Kubernetes",
-  "menu.agent": "Agent",
   "menu.ai": "AI Tools",
   "menu.ai.a2a": "A2A Agents",
   "menu.ai.mcp": "MCP Service",

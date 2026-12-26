@@ -19,8 +19,13 @@ package httpserver
 
 import (
 	"github.com/emicklei/go-restful/v3"
+
+	httpcommon "github.com/pole-io/pole-server/plugin/apiserver/httpserver/utils"
 )
 
 func (h *HTTPServer) GetReportClients(req *restful.Request, rsp *restful.Response) {
-	_ = rsp.WriteAsJson("success")
+	handler := &httpcommon.Handler{Request: req, Response: rsp}
+	result := h.namingServer.GetReportClients(handler.ParseHeaderContext(), httpcommon.ParseQueryParams(req))
+	rsp.Header().Set("Content-Type", restful.MIME_JSON)
+	handler.WriteHeaderAndProto(result)
 }

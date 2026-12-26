@@ -24,7 +24,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -78,22 +77,6 @@ func Start(configFilePath string, modeOverride ...string) {
 	}); err != nil {
 		fmt.Printf("[ERROR] start process: %v\n", err)
 	}
-}
-
-func ensureA2AAdvertisedEndpoint(cfg *boot_config.Config, host string) {
-	if cfg == nil || strings.TrimSpace(cfg.Bootstrap.Console.Agent.A2A.Endpoint) != "" {
-		return
-	}
-	host = strings.TrimSpace(host)
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	port := cfg.Bootstrap.Console.WebServer.ListenPort
-	if port <= 0 {
-		port = 8080
-	}
-	cfg.Bootstrap.Console.Agent.A2A.Endpoint = "http://" +
-		net.JoinHostPort(host, strconv.Itoa(port)) + "/ai/agent/a2a/v1"
 }
 
 // StartComponents start health check and naming components
