@@ -5,7 +5,7 @@
 .range, .member, .group { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .range :global(.fui-Input), .member :global(.fui-Input) { flex: 1; min-width: 0; }
 .members { display: grid; gap: 6px; }
-.extra { margin-top: 16px; label { display: block; margin: 8px 0 4px; } textarea { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-bottom: 8px; font: inherit; } }
+.extra { margin-top: 16px; label { display: block; margin: 8px 0 4px; } :global(.fui-Textarea) { display: flex; width: 100%; margin-bottom: 8px; } }
 .group :global(.fui-Select) { flex: 1; min-width: 0; }
 .error { color: var(--colorPaletteRedForeground1); overflow-wrap: anywhere; }
 .raw { white-space: pre-wrap; overflow-wrap: anywhere; }

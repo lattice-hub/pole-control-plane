@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Button, Field, Input, Select } from '@fluentui/react-components';
+import { Button, Field, Input, Select, Textarea } from '@fluentui/react-components';
 import { testConfigAudience } from 'services/unified_config';
 import type { Audience, ConfigKey, MatchCondition, MatchType, NamedConditionGroup } from 'services/unified_config';
 import { audienceConditions, validateAudience } from './audience';
@@ -53,6 +53,6 @@ export default function AudienceEditor({ audience, onChange, disabled, label, te
     <Button disabled={disabled} onClick={() => write([...conditions, { key: '', type: 'MATCH_TYPE_EXACT', value: '' }])}>添加条件</Button>
     {!!groups.length && <details className={style.extra}><summary>从已有条件组带入（可选）</summary><p>复制条件，不保留组关联；冲突不会覆盖。</p><div className={style.group}><Select aria-label="选择条件组" disabled={disabled} value={group} onChange={(_, d) => setGroup(d.value)}><option value="">选择条件组</option>{groups.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select><Button disabled={disabled || !group} onClick={() => { try { const selected = groups.find(item => item.id === group); if (!selected) throw new Error('所选条件组不存在。'); const incoming = audienceConditions(selected.audience); if (!incoming.length) throw new Error('条件组为空。'); const next = [...conditions]; for (const item of incoming) { const existing = next.filter(row => row.key === item.key); if (existing.some(row => row.type !== item.type || row.value !== item.value)) throw new Error(`标签 ${item.key} 与已有条件冲突，请先调整。`); if (!existing.length) next.push({ ...item }); } write(next); setGroup(''); } catch (e) { setError(errorText(e)); } }}>带入条件</Button></div></details>}
     {error && <p className={style.error} role="alert">{error}</p>}
-    {testKey && <details className={style.extra}><summary>测试匹配</summary><p>输入客户端标签 JSON 对象，键和值均为字符串。</p><label htmlFor={`${id}-labels`}>客户端标签</label><textarea id={`${id}-labels`} disabled={disabled} value={labels} onChange={e => { invalidate(); setLabels(e.target.value); }} rows={4} spellCheck={false} /><Button disabled={disabled || busy} onClick={runTest}>{busy ? '测试中…' : '测试匹配'}</Button>{testError && <p className={style.error} role="alert">{testError}</p>}{result && <p role="status">测试结果：{result}</p>}</details>}
+    {testKey && <details className={style.extra}><summary>测试匹配</summary><p>输入客户端标签 JSON 对象，键和值均为字符串。</p><label htmlFor={`${id}-labels`}>客户端标签</label><Textarea id={`${id}-labels`} disabled={disabled} value={labels} onChange={(_, data) => { invalidate(); setLabels(data.value); }} rows={4} spellCheck={false} /><Button disabled={disabled || busy} onClick={runTest}>{busy ? '测试中…' : '测试匹配'}</Button>{testError && <p className={style.error} role="alert">{testError}</p>}{result && <p role="status">测试结果：{result}</p>}</details>}
   </fieldset>;
 }
