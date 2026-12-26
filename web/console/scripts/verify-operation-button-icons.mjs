@@ -41,16 +41,22 @@ const styles = read(styleFile);
 
 assert(component.includes("size = 'small'"), '统一操作按钮必须默认使用 small 尺寸');
 assert(styles.includes('flex: 0 0 28px'), '统一操作按钮项必须固定为 28px');
-assert(styles.includes('width: max-content'), '统一操作按钮组必须保持内容宽度');
-assert(styles.includes('gap: 4px'), '统一操作按钮组间距必须为 4px');
+assert(component.includes('joinClassNames(style.operationGroup, className)'), '操作按钮组必须使用共享紧凑样式');
+const groupStyle = styles.match(/\.operationGroup\s*\{([^}]*)\}/)?.[1] ?? '';
+assert(groupStyle.includes('display: inline-flex') && groupStyle.includes('width: max-content'), '统一操作按钮组必须保持内容宽度');
+assert(groupStyle.includes('gap: 4px') && groupStyle.includes('white-space: nowrap'), '操作按钮组必须保持单行和 4px 间距');
 
-[
-  'src/pages/Namespace/index.tsx',
-  'src/pages/Discovery/Services/services.tsx',
-].forEach((file) => {
-  const source = read(file);
-  assert(source.includes('<OperationButtonGroup className={style.actionCell}>'), `${file} 的操作列未使用紧凑按钮组`);
-});
+for (const [file, count] of [
+  ['src/pages/Namespace/index.tsx', 1],
+  ['src/pages/Discovery/Services/services.tsx', 2],
+]) {
+  const columns = read(file).split(/colKey:\s*['"]action['"]/).slice(1);
+  assert(columns.length === count, `${file} 应有 ${count} 个操作列`);
+  for (const column of columns) {
+    const group = column.match(/<OperationButtonGroup\b[^>]*>(.*?)<\/OperationButtonGroup>/s)?.[1];
+    assert(group && /<ConfirmOperationButton\s+action="delete"/.test(group), `${file} 每个操作列都必须在紧凑按钮组内提供删除确认`);
+  }
+}
 
 [
   'Edit1Icon',
@@ -91,11 +97,19 @@ assert(component.includes('viewEdit: <BrowseIcon />'), '查看/编辑合并入�
 });
 
 const mcpPage = read('src/pages/AI/Mcp/index.tsx');
-assert(mcpPage.includes('header="MCP 服务详情"'), 'MCP 查看入口必须打开服务详情抽屉');
+const mcpDetail = read('src/pages/AI/Mcp/Detail.tsx');
+const mcpDetailUrl = mcpPage.match(/case 'detail':\s*navigate\(`([^`]+)`\)/)?.[1];
+const detailQuery = ['id', 'namespace', 'name'].map(key => `${key}=\${encodeURIComponent(String(row?.${key} || ''))}`).join('&');
+assert(mcpDetailUrl === `/ai/mcps/detail?${detailQuery}`, 'MCP 查看入口必须携带当前行编码后的 ID、命名空间和名称跳转独立详情页');
 assert(mcpPage.includes('OperationButton action="view" onClick={() => operateServer(\'detail\', row)}'), 'MCP 操作列主入口必须是查看');
 assert(!mcpPage.includes('OperationButton action="edit" onClick={() => operateServer(\'edit\', row)}'), 'MCP 操作列不能再直接暴露编辑按钮');
 assert(!mcpPage.includes('OperationButton action="tools"'), 'MCP 操作列不能再单独暴露查看工具按钮');
-assert(mcpPage.includes('编辑 Server'), 'MCP 详情抽屉内部必须保留可见编辑入口');
+const editButtons = mcpDetail.split(/<Button\b/).slice(1)
+  .map(block => block.split('</Button>', 1)[0])
+  .filter(button => button.trimEnd().endsWith('编辑 Server'));
+assert(editButtons.length > 0 && editButtons.every(button => button.includes('onClick={openEditor}')), 'MCP 详情页必须提供编辑入口，且每个入口都要打开编辑器');
+assert(/const openEditor = .*?dispatch\(editorMCPServer\(server\)\).*?setEditorState\(\{ visible: true, mode: 'edit' \}\)/s.test(mcpDetail),
+  'MCP 详情页的编辑按钮必须打开当前服务的编辑器');
 
 [
   'CreditcardIcon',

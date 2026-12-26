@@ -16,6 +16,7 @@ assert.ok(fs.existsSync(componentFile), '服务详情必须提供独立的服务
 assert.ok(fs.existsSync(styleFile), '服务契约展示组件必须使用独立样式，避免污染服务详情页');
 
 const component = fs.readFileSync(componentFile, 'utf8');
+const fluent = fs.readFileSync(path.join(root, 'src/components/Fluent/index.tsx'), 'utf8');
 const style = fs.readFileSync(styleFile, 'utf8');
 
 assert.match(
@@ -65,11 +66,20 @@ assert.match(
   /selectedVersion/,
   '同一契约存在多个版本时必须允许选择版本',
 );
-assert.match(
-  component,
-  /role="tablist"[\s\S]*role="tab"[\s\S]*aria-selected/,
-  '接口清单与原始契约必须提供可访问的视图切换',
-);
+const viewTabsStart = component.indexOf('className={style.viewTabs}');
+const viewTabsEnd = component.indexOf('</div>', viewTabsStart);
+assert.ok(viewTabsStart >= 0 && viewTabsEnd > viewTabsStart, '必须能定位契约视图切换');
+const viewTabs = component.slice(viewTabsStart, viewTabsEnd);
+assert.match(viewTabs, /role="tablist"[^>]*aria-label="契约展示方式"/,
+  '视图切换必须提供有名称的 tablist');
+for (const view of ['interfaces', 'raw']) {
+  assert.match(viewTabs, new RegExp(`<Button\\s+role="tab"\\s+aria-selected=\\{activeView === '${view}'\\}[\\s\\S]*?onClick=\\{\\(\\) => setActiveView\\('${view}'\\)\\}`),
+    `${view} 页签必须展示选中状态并切换到对应视图`);
+}
+assert.match(component, /role="tabpanel" aria-label="接口清单"/,
+  '接口清单必须暴露有名称的视图面板');
+assert.match(component, /role="tabpanel" aria-label="原始契约"/,
+  '原始契约必须暴露有名称的视图面板');
 assert.match(
   component,
   /<pre[\s\S]*selectedContract\?\.content/,
@@ -80,15 +90,33 @@ assert.match(
   /selectedOperation/,
   '接口清单必须维护当前选中的接口，不能停留在不可交互的静态摘要',
 );
+const interfaceRowsStart = component.indexOf('interfaces.map((operation, index) => (');
+const interfaceRowsEnd = component.indexOf('</Button>', interfaceRowsStart);
+assert.ok(interfaceRowsStart >= 0 && interfaceRowsEnd > interfaceRowsStart, '必须能定位接口行按钮');
+const interfaceRow = component.slice(interfaceRowsStart, interfaceRowsEnd);
+assert.match(interfaceRow, /<Button\s+[\s\S]*type="button"[\s\S]*className=\{style\.interfaceRow\}/,
+  '每个接口必须使用 Fluent 按钮作为可操作行');
+assert.match(interfaceRow, /aria-label=\{`查看接口详情：\$\{protocolOperationLabel\(selectedContract\?\.protocol, operation\)\}`\}/,
+  '接口行必须提供包含当前接口标识的可访问名称');
+assert.match(interfaceRow, /onClick=\{\(\) => setSelectedOperation\(operation\)\}/,
+  '接口行必须以当前接口打开详情');
+assert.match(component, /import \{[^}]*\bButton\b[^}]*\} from 'components\/Fluent';/,
+  '接口行按钮必须来自共享 Fluent 适配层');
+const fluentButtonStart = fluent.indexOf('export const Button = React.forwardRef');
+const fluentButtonEnd = fluent.indexOf("Button.displayName = 'Button';", fluentButtonStart);
+assert.ok(fluentButtonStart >= 0 && fluentButtonEnd > fluentButtonStart, '必须能定位共享 Fluent 按钮');
+const fluentButton = fluent.slice(fluentButtonStart, fluentButtonEnd);
+assert.match(fluent, /Button as FluentButton,[\s\S]*from '@fluentui\/react-components'/,
+  '共享按钮必须使用 Fluent UI 按钮');
+assert.match(fluentButton, /\.\.\.rest\s*\} = props;[\s\S]*<FluentButton\s+\{\.\.\.rest\}/,
+  '共享 Fluent 按钮必须透传其余原生按钮属性');
+const buttonProps = fluentButton.slice(0, fluentButton.indexOf('} = props;'));
+assert.doesNotMatch(buttonProps, /\bonClick\b|\btype\b|['"]aria-label['"]/,
+  '共享 Fluent 按钮不能截留 type、可访问名称或点击处理器');
 assert.match(
   component,
-  /<button[\s\S]*aria-label=\{`查看接口详情[\s\S]*onClick=\{\(\) => setSelectedOperation\(operation\)\}/,
-  '每个接口必须使用原生按钮打开当前接口详情',
-);
-assert.match(
-  component,
-  /<Drawer[\s\S]*header="接口详情"[\s\S]*visible=\{Boolean\(selectedOperation\)\}/,
-  '选择接口后必须由同一个 selectedOperation 状态打开独立详情区域',
+  /<Drawer[\s\S]*header="接口详情"[\s\S]*visible=\{Boolean\(selectedOperation\)\}[\s\S]*onClose=\{\(\) => setSelectedOperation\(null\)\}/,
+  '选择接口后必须由同一个 selectedOperation 状态打开并关闭详情区域',
 );
 assert.match(
   component,

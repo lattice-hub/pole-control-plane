@@ -5,6 +5,10 @@ import path from 'node:path';
 const root = process.cwd();
 const files = {
   fluent: 'src/components/Fluent/index.tsx',
+  editorDrawer: 'src/components/EditorDrawer/index.tsx',
+  authRoute: 'src/router/modules/auth.ts',
+  policyTable: 'src/pages/Auth/Policy/PolicyTable.tsx',
+  policyPage: 'src/pages/Auth/Policy/PolicyDetail.tsx',
   policyDetailView: 'src/pages/Auth/Policy/PolicyDetailView.tsx',
   policyEditor: 'src/pages/Auth/Policy/PolicyEditor.tsx',
   principalPolicyTable: 'src/pages/Auth/Principal/PrincipalPolicyTable.tsx',
@@ -23,6 +27,10 @@ const sources = Object.fromEntries(
 
 const detail = sources.policyDetailView;
 const fluent = sources.fluent;
+const editorDrawer = sources.editorDrawer;
+const authRoute = sources.authRoute;
+const policyTable = sources.policyTable;
+const policyPage = sources.policyPage;
 const editor = sources.policyEditor;
 const principalPolicyTable = sources.principalPolicyTable;
 const style = sources.policyStyle;
@@ -97,21 +105,39 @@ for (const forbidden of [
   assert.doesNotMatch(detail, new RegExp(forbidden), `策略详情查看态不能包含 ${forbidden}`);
 }
 
+assert.match(authRoute, /path:\s*'policies\/detail',\s*Component:\s*lazy\(\(\) => import\('pages\/Auth\/Policy\/PolicyDetail'\)\)/,
+  '策略详情路由必须指向独立详情页');
+assert.match(policyTable, /navigate\(`\/auth\/policies\/detail\?name=\$\{encodeURIComponent\(String\(row\.name \|\| ''\)\)\}&id=\$\{encodeURIComponent\(String\(row\.id \|\| ''\)\)\}`\)/,
+  '策略列表必须以编码后的名称和 ID 导航到独立详情页');
+assert.match(policyPage, /const policyId = searchParams\.get\('id'\) \|\| '';/,
+  '策略详情页必须从路由读取策略 ID');
+assert.match(policyPage, /\{policyId \? \([\s\S]*<PolicyDetailView policyId=\{policyId\} \/>[\s\S]*<Empty description="缺少策略标识，无法加载策略详情"/,
+  '策略详情页必须使用路由 ID 渲染详情，并在缺少 ID 时展示空态');
+
 assert.match(editor, /const policyViewMode = op === 'view' && !editable;/,
   '策略抽屉需要显式区分查看态');
-assert.match(editor, /size=\{policyViewMode \? 'min\(980px, 94vw\)' : '60%'\}/,
-  '策略详情抽屉查看态宽度必须是 min(980px, 94vw)');
-assert.match(editor, /footer=\{policyViewMode \? false : drawerFooter\}/,
+const editorDrawerProps = editor.match(/<EditorDrawer\b[\s\S]*?\n\s*>/)?.[0] ?? '';
+assert.match(editorDrawerProps, /width="wide"/,
+  '策略编辑和查看抽屉必须使用统一的 wide 宽度档位');
+assert.match(editorDrawer, /<Drawer[\s\S]*size=\{width\}/,
+  'EditorDrawer 必须将宽度档位传给共享 Drawer');
+assert.match(fluent, /wide: '960px'[\s\S]*width: resolvedSize, maxWidth: 'calc\(100vw - 32px\)'/,
+  'wide 抽屉必须采用 960px 并受视口宽度约束');
+assert.match(editorDrawerProps, /footer=\{policyViewMode \? false : drawerFooter\}/,
   '策略详情查看态不能展示底部固定操作栏');
-assert.match(editor, /className=\{policyViewMode \? style\.policyDetailDrawer : undefined\}/,
+assert.match(editorDrawerProps, /className=\{policyViewMode \? style\.policyDetailDrawer : undefined\}/,
   '策略详情查看态 Drawer 必须使用专用内部滚动样式');
+assert.match(editor, /\{policyViewMode \? \([\s\S]*<PolicyDetailView policyId=\{currentPolicy\.id\} \/>/,
+  '策略抽屉查看态必须使用当前策略 ID 渲染详情');
 assert.doesNotMatch(editor, /op === 'view' && !editable \? \(\s*<Space>/,
   '策略详情查看态不能再生成编辑/关闭 footer');
 
 assert.match(principalPolicyTable, /size="min\(980px, 94vw\)"/,
-  '主体关联策略详情抽屉也应使用相同查看态宽度');
+  '主体关联策略详情抽屉必须保留视口受限的查看态宽度');
 assert.match(principalPolicyTable, /footer=\{false\}/,
   '主体关联策略详情抽屉不能展示关闭 footer');
+assert.match(principalPolicyTable, /onClick=\{\(\) => setSelectedPolicy\(row as PolicyRule\)\}[\s\S]*visible=\{Boolean\(selectedPolicy\)\}[\s\S]*<PolicyDetailView policyId=\{selectedPolicy\.id\} \/>/,
+  '主体关联策略点击后必须展示所选策略详情');
 assert.match(detail, /<Tabs\s+className=\{style\.policyDetailTabs\}\s+defaultValue="principal">/,
   '策略详情 Tabs 内容区必须成为内部滚动容器');
 assert.match(detail, /colKey: 'group', title: '接口分组', width: 30[\s\S]*colKey: 'scope', title: '访问范围', width: 50[\s\S]*colKey: 'status',[\s\S]*width: 20/,

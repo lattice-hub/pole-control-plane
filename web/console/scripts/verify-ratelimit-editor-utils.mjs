@@ -233,6 +233,9 @@ assert.match(styleSource, /:global\(\.fluent-tag-input\),/);
 assert.match(styleSource, /:global\(\.fui-Combobox\),/);
 assert.match(styleSource, /:global\(\.fui-Combobox__input\) \{[\s\S]*?max-width: 100%;[\s\S]*?min-width: 0;[\s\S]*?width: 100%;/);
 assert.match(styleSource, /> \* \{[\s\S]*?max-width: 100%;[\s\S]*?min-width: 0;/);
-assert.match(styleSource, /\.interfaceGrid \{[\s\S]*?min-width: 720px;/);
+const interfaceGridSurface = styleSource.match(/\.interfaceGrid,\s*\.windowGrid\s*\{([^}]*)\}/)?.[1] ?? '';
+assert.match(interfaceGridSurface, /\bmax-width:\s*100%;/, 'Interface grid must stay within the editor');
+assert.match(interfaceGridSurface, /\boverflow-x:\s*auto;/, 'Interface grid must scroll horizontally when its columns do not fit');
+assert.match(styleSource, /\.interfaceGrid\s*\{[^}]*\bgrid-template-columns:\s*120px\s+120px\s+150px\s+minmax\(240px,\s*1fr\)\s+56px;/, 'Interface grid must reserve space for its controls and actions');
 
 console.log('ratelimit editor utils verification passed');
