@@ -67,9 +67,11 @@ const bomOutput = renderer.renderConfigSnapshot({ content: bomContent, engine: '
 assert.equal(Buffer.from(bomOutput.bytes).toString('base64'), renderer.textToBase64('\uFEFFline=\uFEFF值\r\n'));
 
 const calls = [];
+let filePage;
 const service = load('src/services/unified_config.ts', (name) => {
   if (name === 'utils/request') return { apiRequest: async (request) => {
     calls.push(request);
+    if (request.action.endsWith('/files') && filePage !== undefined) return filePage;
     return { '@type': `type.googleapis.com/pole.config.v1.${request.action.endsWith('/preview') ? 'RenderSnapshot' : request.action.endsWith('/files') ? 'ConfigFileList' : request.action.includes('file-template') ? 'ConfigFileTemplate' : 'ConfigState'}` };
   } };
   return nodeRequire(name);
@@ -95,12 +97,21 @@ assert.equal(calls[1].data.expectedDraftRevision, '9007199254740993');
 assert.equal(calls[3].data.expectedReleaseSetRevision, '9007199254740994');
 assert.equal(calls[3].data.priority, 0);
 await import('./verify-unified-audience-boundaries.mjs');
-await service.listConfigFiles('dev', 'app', 'settings', 'next');
+assert.deepEqual((await service.listConfigFiles('dev', 'app', 'settings', 'next')).items, []);
 await service.getConfigFileTemplate({ group: 'app', name: 'settings' }, 'dev');
 await service.saveConfigFileTemplate({ key: { group: 'app', name: 'settings' }, definition, environments: ['dev'], revision: '2' }, '2');
 await service.promoteConfigGray(key, 'source-gray', '9007199254740994');
 assert.deepEqual(calls.slice(9).map(call => call.action), ['/config/v1/files', '/config/v1/file-template', '/config/v1/file-template-draft', '/config/v1/promote-gray']);
 assert.equal(calls[11].data.expectedRevision, '2');
+assert.equal(calls[9].data.pageSize, 50);
+assert.deepEqual(calls[9].opts.params, { includeOperation: 'true' });
+const lastOperation = { actor: 'PrincipalUser/u1', actorName: 'chen', kind: 'draft_saved', at: '2026-12-26T12:00:00.123456Z' };
+filePage = { items: [{ key, lastOperation, draftRevision: '9007199254740993' }], nextPageToken: 'more' };
+assert.deepEqual(await service.listConfigFiles('dev', 'app', 'settings', 'next', 20), filePage);
+assert.deepEqual(calls.at(-1).data, { environment: 'dev', group: 'app', query: 'settings', pageToken: 'next', pageSize: 20 });
+for (filePage of [{}, { '@type': 'unexpected', items: [] }, { '@type': 'type.googleapis.com/pole.config.v1.ConfigFileList', items: 'invalid' }]) {
+  await assert.rejects(service.listConfigFiles('dev'), /配置文件列表返回格式错误/);
+}
 const emptyScalar = renderer.renderConfigSnapshot({ content: renderer.textToBase64('a={{{x}}}'), engine: 'pole-mustache-v1', format: 'text', parameters: [{name:'x', type:'VALUE_TYPE_STRING'}], values: { x: { type:'VALUE_TYPE_STRING' } } });
 assert.equal(emptyScalar.text, 'a=');
-console.log(`unified configuration contract passed: ${vectors.length} shared vectors, 13 HTTP actions`);
+console.log(`unified configuration contract passed: ${vectors.length} shared vectors, ${calls.length} HTTP requests`);

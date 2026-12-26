@@ -6,15 +6,18 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/pole-io/pole-server/apis/store"
+	"google.golang.org/protobuf/proto"
+
 	configv1 "github.com/pole-io/specification/source/go/api/v1/config"
 	"github.com/pole-io/specification/source/go/api/v1/model"
-	"google.golang.org/protobuf/proto"
+
+	"github.com/pole-io/pole-server/apis/store"
 )
 
 func fileKey(k *configv1.ConfigFileKey, env string) *configv1.ConfigKey {
 	return &configv1.ConfigKey{Environment: env, Group: k.GetGroup(), Name: k.GetName()}
 }
+
 func (s *Service) fileStore() (store.UnifiedConfigFileStore, error) {
 	v, ok := s.storage.(store.UnifiedConfigFileStore)
 	if !ok {
@@ -89,13 +92,16 @@ func (s *Service) SaveFileTemplateAtGroupRevision(ctx context.Context, req *conf
 	} else {
 		return errorResponse(invalid("unsupported template engine"))
 	}
+	var actor string
 	seen := map[string]bool{}
 	for _, env := range t.GetEnvironments() {
 		if seen[env] {
 			return errorResponse(invalid("duplicate environment"))
 		}
 		seen[env] = true
-		if _, err := s.authorize(ctx, fileKey(t.GetKey(), env), ActionManage); err != nil {
+		var err error
+		actor, err = s.authorize(ctx, fileKey(t.GetKey(), env), ActionManage)
+		if err != nil {
 			return errorResponse(err)
 		}
 	}
@@ -134,6 +140,7 @@ func (s *Service) SaveFileTemplateAtGroupRevision(ctx context.Context, req *conf
 			}
 		}
 	}
+	ctx = store.WithConfigActor(ctx, actor)
 	copy := proto.Clone(t).(*configv1.ConfigFileTemplate)
 	var result *configv1.ConfigFileTemplate
 	if expectedGroupRevision == "" {
@@ -156,26 +163,55 @@ func (s *Service) SaveFileTemplateAtGroupRevision(ctx context.Context, req *conf
 
 // ListFiles 按单一授权环境返回有界目录。
 func (s *Service) ListFiles(ctx context.Context, req *configv1.ListConfigFilesRequest) *model.Response {
+	page, err := s.ListFilePage(ctx, req, false)
+	if err != nil {
+		return errorResponse(err)
+	}
+	return successResponse(page.List)
+}
+
+func (s *Service) ListFilePage(ctx context.Context, req *configv1.ListConfigFilesRequest, includeOperation bool) (*store.ConfigFilePage, error) {
 	group := req.GetGroup()
 	if group == "" {
 		group = "_"
 	}
 	if _, err := s.authorize(ctx, &configv1.ConfigKey{Environment: req.GetEnvironment(), Group: group, Name: "_"}, ActionInspect); err != nil {
-		return errorResponse(err)
+		return nil, err
 	}
 	if len(req.GetQuery()) > 128 || !utf8.ValidString(req.GetQuery()) || strings.ContainsAny(req.GetQuery(), "\x00\r\n") || req.GetPageSize() > 100 {
-		return errorResponse(invalid("invalid file query"))
+		return nil, invalid("invalid file query")
 	}
 	st, err := s.fileStore()
 	if err != nil {
-		return errorResponse(err)
+		return nil, err
 	}
-	list, err := st.ListConfigFiles(ctx, req)
+	var page *store.ConfigFilePage
+	if reader, ok := st.(store.ConfigFileOperationReader); includeOperation && ok {
+		page, err = reader.ListConfigFilesWithOperations(ctx, req)
+	} else {
+		list, listErr := st.ListConfigFiles(ctx, req)
+		page, err = &store.ConfigFilePage{List: list}, listErr
+	}
 	if errors.Is(err, store.ErrUnifiedConfigCursorInvalid) {
-		return errorResponse(invalid("invalid page token"))
+		return nil, invalid("invalid page token")
 	}
 	if err != nil {
-		return errorResponse(err)
+		return nil, err
 	}
-	return successResponse(list)
+	if page == nil || page.List == nil || (len(page.Operations) != 0 && len(page.Operations) != len(page.List.Items)) {
+		return nil, errors.New("invalid configuration file page")
+	}
+	for _, op := range page.Operations {
+		s.resolveOperationActor(op)
+	}
+	return page, nil
+}
+
+func (s *Service) resolveOperationActor(op *store.ConfigOperation) {
+	if op == nil || op.Actor == "" {
+		return
+	}
+	if names, ok := s.authorizer.(interface{ ConfigActorName(string) string }); ok {
+		op.ActorName = names.ConfigActorName(op.Actor)
+	}
 }

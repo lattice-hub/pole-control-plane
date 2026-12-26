@@ -1,0 +1,50 @@
+@import '../../components/ResourceLayout/list.less';
+
+.page {
+  min-height: 480px;
+}
+
+.context {
+  min-width: 0;
+  flex: 1 1 360px;
+  overflow-wrap: anywhere;
+}
+
+.metricRail {
+  margin: 14px 0 10px;
+}
+
+.environment {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+  color: var(--app-text-secondary);
+  height: 32px;
+
+  :global(.fui-Select) {
+    width: clamp(130px, 12vw, 200px);
+  }
+}
+
+.description {
+  overflow-wrap: anywhere;
+  color: var(--app-text-secondary);
+}
+
+.feedback {
+  margin: 0 0 10px;
+  color: var(--colorPaletteRedForeground1);
+}
+
+.actor {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.operationTime {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

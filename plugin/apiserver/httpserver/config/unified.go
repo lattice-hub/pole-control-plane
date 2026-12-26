@@ -40,9 +40,7 @@ func (h *HTTPServer) GetUnifiedAccessServer(consoleEnabled bool, consoleInclude 
 	}
 	if readManagement {
 		ws.Route(unifiedPOST(ws, "/groups").To(groupHandler(h, h.listConfigGroups)))
-		ws.Route(unifiedPOST(ws, "/files").To(unifiedHandler(h, func() *configv1.ListConfigFilesRequest { return &configv1.ListConfigFilesRequest{} }, func(ctx context.Context, req *configv1.ListConfigFilesRequest) *apimodel.Response {
-			return h.unifiedService.ListFiles(ctx, req)
-		})))
+		ws.Route(unifiedPOST(ws, "/files").To(h.listConfigFiles))
 		ws.Route(unifiedPOST(ws, "/file-template").To(unifiedHandler(h, func() *configv1.GetFileTemplateRequest { return &configv1.GetFileTemplateRequest{} }, func(ctx context.Context, req *configv1.GetFileTemplateRequest) *apimodel.Response {
 			return h.unifiedService.GetFileTemplate(ctx, req)
 		})))
@@ -100,23 +98,7 @@ func unifiedPOST(ws *restful.WebService, path string) *restful.RouteBuilder {
 func unifiedHandler[T proto.Message](h *HTTPServer, request func() T, invoke func(context.Context, T) *apimodel.Response) restful.RouteFunction {
 	return func(req *restful.Request, rsp *restful.Response) {
 		parsed := request()
-		req.Request.Body = http.MaxBytesReader(rsp, req.Request.Body, unifiedMaxBodyBytes)
-		body, err := io.ReadAll(req.Request.Body)
-		if err != nil {
-			var maximum *http.MaxBytesError
-			status := http.StatusBadRequest
-			if errors.As(err, &maximum) {
-				status = http.StatusRequestEntityTooLarge
-			}
-			writeUnified(req, rsp, unifiedFailure(apimodel.Code_InvalidParameter, "invalid request body"), status)
-			return
-		}
-		if err := protojson.Unmarshal(body, parsed); err != nil {
-			writeUnified(req, rsp, unifiedFailure(apimodel.Code_InvalidParameter, "invalid protobuf JSON request"), http.StatusBadRequest)
-			return
-		}
-		if h.unifiedService == nil {
-			writeUnified(req, rsp, unifiedFailure(apimodel.Code_ConfigUnavailable, "unified configuration is unavailable"), http.StatusServiceUnavailable)
+		if !h.readUnified(req, rsp, parsed) {
 			return
 		}
 		// 旧 Staffname 是客户端声明值，不能进入统一配置的认证与审计上下文。
@@ -126,6 +108,29 @@ func unifiedHandler[T proto.Message](h *HTTPServer, request func() T, invoke fun
 		}
 		writeUnified(req, rsp, result, unifiedHTTPStatus(result.GetCode()))
 	}
+}
+
+func (h *HTTPServer) readUnified(req *restful.Request, rsp *restful.Response, parsed proto.Message) bool {
+	req.Request.Body = http.MaxBytesReader(rsp, req.Request.Body, unifiedMaxBodyBytes)
+	body, err := io.ReadAll(req.Request.Body)
+	if err != nil {
+		var maximum *http.MaxBytesError
+		status := http.StatusBadRequest
+		if errors.As(err, &maximum) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		writeUnified(req, rsp, unifiedFailure(apimodel.Code_InvalidParameter, "invalid request body"), status)
+		return false
+	}
+	if err := protojson.Unmarshal(body, parsed); err != nil {
+		writeUnified(req, rsp, unifiedFailure(apimodel.Code_InvalidParameter, "invalid protobuf JSON request"), http.StatusBadRequest)
+		return false
+	}
+	if h.unifiedService == nil {
+		writeUnified(req, rsp, unifiedFailure(apimodel.Code_ConfigUnavailable, "unified configuration is unavailable"), http.StatusServiceUnavailable)
+		return false
+	}
+	return true
 }
 
 func unifiedContext(req *restful.Request, rsp *restful.Response) context.Context {

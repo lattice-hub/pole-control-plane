@@ -39,10 +39,12 @@ func newAuthFixture(t *testing.T) *authFixture {
 	require.NoError(t, err)
 	return f
 }
+
 func (f *authFixture) environment(value *types.Namespace) {
 	f.caches.EXPECT().Namespace().Return(f.namespaces)
 	f.namespaces.EXPECT().GetNamespace(f.key.Environment).Return(value)
 }
+
 func businessNamespace() *types.Namespace {
 	return &types.Namespace{Name: "prod", Valid: true, Kind: apimodel.NamespaceKind_NAMESPACE_KIND_BUSINESS, Owner: "owner", Metadata: map[string]string{"department": "platform"}}
 }
@@ -190,5 +192,21 @@ func TestUnifiedAuthorizerStillAuthenticatesWhenPublicPermissionSwitchesAreOff(t
 			require.NoError(t, err)
 			require.Equal(t, verifiedPrincipal.String(), actor)
 		})
+	}
+}
+
+func TestConfigActorNameResolvesOnlyCachedPrincipals(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	caches := cachemock.NewMockCacheManager(ctrl)
+	users := cachemock.NewMockUserCache(ctrl)
+	caches.EXPECT().User().Return(users).AnyTimes()
+	users.EXPECT().GetUserByID("u1").Return(&authtypes.User{ID: "u1", Name: "user-name"})
+	users.EXPECT().GetGroup("g1").Return(&authtypes.UserGroupDetail{UserGroup: &authtypes.UserGroup{ID: "g1", Name: "team-name"}})
+	users.EXPECT().GetUserByID("removed").Return(nil)
+	auth := &unifiedAuthorizer{caches: caches}
+	require.Equal(t, "user-name", auth.ConfigActorName("PrincipalUser/u1"))
+	require.Equal(t, "team-name", auth.ConfigActorName("PrincipalGroup/g1"))
+	for _, actor := range []string{"PrincipalUser/removed", "PrincipalUser/", "unknown/id", "anonymous"} {
+		require.Empty(t, auth.ConfigActorName(actor))
 	}
 }

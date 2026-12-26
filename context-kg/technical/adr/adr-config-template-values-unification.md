@@ -5,7 +5,7 @@ description: 统一发布完整配置定义，原生 Discover 下发模板与有
 status: stable
 tags: [adr, config, template, compatibility, apollo, nacos, consul]
 links: [config-six-match, config-center, config-protocol-compatibility-baseline, terminology]
-updated: 2026-11-29
+updated: 2026-12-27
 sources:
   - resource: ../../../../specification/CONFIG.md
     title: 最新统一配置 v1 合同
@@ -237,6 +237,14 @@ MySQL 新增 `unified_config_group` 和 `unified_config_group_environment`。分
 新增 Console JSON 管理动作 `POST /config/v1/groups`（环境 Inspect 与按组名分页）、`group-save` 和 `group-delete`（新旧绑定环境 Manage 与 UUID 修订校验）。删除请求携带列表环境进行首轮授权。控制台创建文件时通过 `file-template-draft?groupRevision=<revision>` 一并校验组修订，防止使用已删除或同名重建的分组。模板响应中的 `environments` 返回当前组范围。已有文件级 API 请求体和客户端协议继续兼容。
 
 历史配置继续读取文件原有环境绑定。显式创建同名分组可接管历史文件，所选范围必须覆盖全部既有环境，每个文件须有共享模板。接管后文件按新分组绑定展示，原环境草稿和发布历史继续保留。
+
+## 2026-12-27 配置清单最近操作
+
+分组清单显示分组本身最近一次创建或编辑。文件清单比较可见共享模板和当前环境的变更，显示时间较晚的一条，微秒相同时优先当前环境。保存草稿、发布、回滚、灰度变更和下线均计入。预览、只读访问和失败的写入不更新记录。
+
+启动时按现有建表流程创建 `unified_config_last_operation`，以环境、分组、文件为联合主键。分组使用空环境和空文件名，共享模板使用空环境。服务端使用管理授权返回的主体身份，MySQL 在原事务中保存主体、动作和 UTC 微秒时间。删除空组时清理该组的记录。此表只保留最近一次成功变更，不承担审计日志或客户端推送功能。旧数据不推算操作人和时间。混合版本写入期间只有新版本会维护该表。
+
+`POST /config/v1/groups` 的分组可带 `lastOperation`。`POST /config/v1/files?includeOperation=true` 沿用原请求体、环境 Inspect 授权和游标，返回 Console JSON 目录，在各文件条目上提供可选的 `lastOperation`。操作记录包含主体 `actor`、可选的当前缓存名称 `actorName`、RFC 3339 时间 `at` 和动作 `kind`。草稿修订继续以十进制字符串表示。不带该选项的文件接口仍返回原 protobuf Any。Console 兼容旧版响应，无可用记录显示「—」，时间按浏览器本地时区显示。
 
 ## 相关页面
 

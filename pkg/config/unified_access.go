@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	configv1 "github.com/pole-io/specification/source/go/api/v1/config"
 	apimodel "github.com/pole-io/specification/source/go/api/v1/model"
@@ -86,6 +87,28 @@ func (a *unifiedAuthorizer) Authorize(ctx context.Context, key *configv1.ConfigK
 		return "", unified.ErrAccessDenied
 	}
 	return identity.String(), nil
+}
+
+func (a *unifiedAuthorizer) ConfigActorName(actor string) string {
+	kind, id, ok := strings.Cut(actor, "/")
+	if !ok || id == "" {
+		return ""
+	}
+	users := a.caches.User()
+	if users == nil {
+		return ""
+	}
+	switch kind {
+	case authtypes.PrincipalUser.String():
+		if user := users.GetUserByID(id); user != nil {
+			return user.Name
+		}
+	case authtypes.PrincipalGroup.String():
+		if group := users.GetGroup(id); group != nil && group.UserGroup != nil {
+			return group.Name
+		}
+	}
+	return ""
 }
 
 func unifiedAuthError(err error) error {

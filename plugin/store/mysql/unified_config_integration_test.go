@@ -604,6 +604,7 @@ func TestUnifiedConfigMySQLContract(t *testing.T) {
 	})
 	t.Run("ManagedConfigGroups", func(t *testing.T) { testUnifiedConfigGroupMySQL(t, newStore(), newStore(), observer) })
 	t.Run("GroupFileInheritance", func(t *testing.T) { testUnifiedGroupFileInheritance(t, ctx, newStore(), newStore()) })
+	t.Run("LastOperations", func(t *testing.T) { testUnifiedConfigLastOperations(t, ctx, newStore(), newStore()) })
 }
 
 func waitUnifiedConfigLock(ctx context.Context, db *sql.DB, connection uint64) error {

@@ -57,6 +57,9 @@ func (s *Service) ListGroups(ctx context.Context, environment, after string) (*C
 		result.Items = items[:configGroupPageSize]
 		result.NextAfter = result.Items[configGroupPageSize-1].Name
 	}
+	for i := range result.Items {
+		s.resolveOperationActor(result.Items[i].LastOperation)
+	}
 	if result.Items == nil {
 		result.Items = []store.ConfigGroup{}
 	}
@@ -72,12 +75,15 @@ func (s *Service) SaveGroup(ctx context.Context, group store.ConfigGroup, expect
 	if err := validateGroupRevision(expectedRevision); err != nil {
 		return nil, err
 	}
+	var actor string
 	seen := make(map[string]bool, len(group.Environments))
 	for _, environment := range group.Environments {
 		if seen[environment] {
 			return nil, invalid("绑定环境不能重复")
 		}
-		if _, err := s.authorize(ctx, groupKey(environment, group.Name), ActionManage); err != nil {
+		var err error
+		actor, err = s.authorize(ctx, groupKey(environment, group.Name), ActionManage)
+		if err != nil {
 			return nil, err
 		}
 		seen[environment] = true
@@ -104,7 +110,8 @@ func (s *Service) SaveGroup(ctx context.Context, group store.ConfigGroup, expect
 	if currentRevision != expectedRevision {
 		return nil, configGroupError(store.ErrConfigGroupConflict)
 	}
-	saved, err := groups.SaveConfigGroup(ctx, group, expectedRevision)
+	group.LastOperation = nil
+	saved, err := groups.SaveConfigGroup(store.WithConfigActor(ctx, actor), group, expectedRevision)
 	return saved, configGroupError(err)
 }
 

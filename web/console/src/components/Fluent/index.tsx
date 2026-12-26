@@ -93,6 +93,7 @@ export interface PageInfo {
 }
 
 export interface PaginationProps extends PageInfo {
+  cursor?: { hasNext: boolean; label: string };
   defaultCurrent?: number;
   defaultPageSize?: number;
   pageSizeOptions?: Array<number | { label: string; value: number }>;
@@ -728,6 +729,7 @@ const getCellAccessibleText = (node: React.ReactNode): string => {
 
 export const Pagination: React.FC<any> = ({
   current: controlledCurrent,
+  cursor,
   defaultCurrent = 1,
   pageSize: controlledPageSize,
   defaultPageSize = 10,
@@ -745,20 +747,20 @@ export const Pagination: React.FC<any> = ({
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const emit = (nextCurrent: number, nextPageSize = pageSize) => {
     const pageInfo = {
-      current: Math.min(Math.max(1, nextCurrent), Math.max(1, Math.ceil(total / nextPageSize))),
+      current: cursor ? nextCurrent : Math.min(Math.max(1, nextCurrent), Math.max(1, Math.ceil(total / nextPageSize))),
       pageSize: nextPageSize,
     };
     if (controlledCurrent === undefined) setInternalCurrent(pageInfo.current);
     if (controlledPageSize === undefined) setInternalPageSize(pageInfo.pageSize);
     onChange?.(pageInfo);
   };
-  const visiblePages = Array.from({ length: Math.min(pageCount, 5) }, (_, index) => {
+  const visiblePages = cursor ? [current] : Array.from({ length: Math.min(pageCount, 5) }, (_, index) => {
     const start = Math.min(Math.max(1, current - 2), Math.max(1, pageCount - 4));
     return start + index;
   });
   return (
     <div className={`fluent-pagination ${className || ''}`}>
-      <span className="fluent-pagination-total">共 {total} 条数据</span>
+      <span className="fluent-pagination-total">{cursor ? cursor.label : `共 ${total} 条数据`}</span>
       <FluentDropdown
         aria-label="每页条数"
         className="fluent-pagination-size"
@@ -768,14 +770,14 @@ export const Pagination: React.FC<any> = ({
         selectedOptions={[String(pageSize)]}
         onOptionSelect={(_, data) => emit(1, Number(data.optionValue))}
       >
-        {pageSizeOptions.map((option: number) => <Option key={option} value={String(option)}>{option} 条/页</Option>)}
+        {pageSizeOptions.map((option: number) => <Option key={option} value={String(option)}>{`${option} 条/页`}</Option>)}
       </FluentDropdown>
       <FluentButton aria-label="上一页" appearance="subtle" size="small" disabled={disabled || current <= 1} onClick={() => emit(current - 1)}>‹</FluentButton>
       {visiblePages.map((page) => (
-        <FluentButton key={page} appearance={page === current ? 'primary' : 'subtle'} size="small" disabled={disabled} onClick={() => emit(page)}>{page}</FluentButton>
+        <FluentButton key={page} aria-current={page === current ? 'page' : undefined} appearance={page === current ? 'primary' : 'subtle'} size="small" disabled={disabled} onClick={() => emit(page)}>{page}</FluentButton>
       ))}
-      <FluentButton aria-label="下一页" appearance="subtle" size="small" disabled={disabled || current >= pageCount} onClick={() => emit(current + 1)}>›</FluentButton>
-      {showJumper && (
+      <FluentButton aria-label="下一页" appearance="subtle" size="small" disabled={disabled || (cursor ? !cursor.hasNext : current >= pageCount)} onClick={() => emit(current + 1)}>›</FluentButton>
+      {showJumper && !cursor && (
         <label className="fluent-pagination-jumper">
           跳至
           <FluentInput disabled={disabled} size="small" type="number" min={1} max={pageCount} value={String(current)} onChange={(_, data) => emit(Number(data.value || 1))} />

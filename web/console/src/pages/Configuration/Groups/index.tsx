@@ -1,21 +1,34 @@
 import React from 'react';
-import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Select, Textarea } from '@fluentui/react-components';
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Textarea } from '@fluentui/react-components';
+import { Button as ToolbarButton, Table, Tooltip } from 'components/Fluent';
+import { AddIcon, RefreshIcon } from 'components/Fluent/icons';
+import { OperationButton, OperationButtonGroup } from 'components/OperationButton';
+import QueryComposer from 'components/QueryComposer';
+import ResourceNameLink from 'components/ResourceNameLink';
 import { useNavigate, useSearchParams } from 'components/Router';
-import { ResourceHeader } from 'components/ResourceLayout';
-import { describeBusinessNamespaces } from 'services/namespace';
-import { ConfigGroup, deleteConfigGroup, listConfigGroups, saveConfigGroup } from 'services/unified_config';
+import { ConfigGroup, deleteConfigGroup, listAllConfigGroups, saveConfigGroup } from 'services/unified_config';
+import { ConfigListLayout, EnvironmentSelect, configOperationColumns, useConfigEnvironments } from '../ListLayout';
 import style from '../Unified/workspace.module.less';
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+type GroupListResult = { environment: string; refresh: number } & (
+  { status: 'success'; items: ConfigGroup[] } | { status: 'error'; error: string }
+);
+
 export default function ConfigGroups() {
-  const navigate = useNavigate(); const [params] = useSearchParams();
-  const [environments, setEnvironments] = React.useState<string[]>([]);
-  const [environment, setEnvironment] = React.useState(params.get('environment') || '');
-  const [environmentError, setEnvironmentError] = React.useState('');
-  const [items, setItems] = React.useState<ConfigGroup[]>([]);
-  const [tokens, setTokens] = React.useState(['']); const [page, setPage] = React.useState(0); const [next, setNext] = React.useState('');
-  const [loading, setLoading] = React.useState(false); const [error, setError] = React.useState(''); const [refresh, setRefresh] = React.useState(0);
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const { environments, loading: environmentsLoading, error: environmentError, retry: retryEnvironments } = useConfigEnvironments();
+  const requestedEnvironment = params.get('environment') || '';
+  const environment = requestedEnvironment || environments[0] || '';
+  const environmentsReady = !environmentsLoading && !environmentError;
+  const canLoadGroups = environmentsReady && environments.includes(environment);
+  const invalidEnvironment = environmentsReady && Boolean(requestedEnvironment) && !canLoadGroups;
+  const [result, setResult] = React.useState<GroupListResult>();
+  const [keyword, setKeyword] = React.useState('');
+  const [pagination, setPagination] = React.useState({ environment: '', current: 1, pageSize: 10 });
+  const [refresh, setRefresh] = React.useState(0);
   const [editor, setEditor] = React.useState<'create' | 'edit'>();
   const [original, setOriginal] = React.useState<ConfigGroup>();
   const [name, setName] = React.useState(''); const [description, setDescription] = React.useState(''); const [selected, setSelected] = React.useState<string[]>([]);
@@ -23,21 +36,47 @@ export default function ConfigGroups() {
   const [busy, setBusy] = React.useState(false); const [actionError, setActionError] = React.useState(''); const [notice, setNotice] = React.useState('');
 
   React.useEffect(() => {
+    if (!canLoadGroups) return;
     let active = true;
-    describeBusinessNamespaces().then(result => { if (active) setEnvironments(result.map(item => item.name)); })
-      .catch(reason => { if (active) setEnvironmentError(`加载环境失败：${message(reason)}`); });
+    listAllConfigGroups(environment).then(items => {
+      if (active) setResult({ environment, refresh, status: 'success', items });
+    }).catch(reason => {
+      if (active) setResult({ environment, refresh, status: 'error', error: `加载配置分组失败：${message(reason)}` });
+    });
     return () => { active = false; };
-  }, []);
-  React.useEffect(() => { if (environments.length && !environments.includes(environment)) setEnvironment(environments[0]); }, [environment, environments]);
-  React.useEffect(() => {
-    if (!environment) return;
-    let active = true; setError(''); setLoading(true);
-    listConfigGroups(environment, tokens[page]).then(result => {
-      if (active) { setItems(result.items || []); setNext(result.nextAfter || ''); }
-    }).catch(reason => { if (active) { setItems([]); setNext(''); setError(`加载配置分组失败：${message(reason)}`); } })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [environment, page, tokens, refresh]);
+  }, [canLoadGroups, environment, refresh]);
+
+  const currentResult = canLoadGroups && result?.environment === environment && result.refresh === refresh ? result : undefined;
+  const hasLoaded = currentResult?.status === 'success';
+  const items = hasLoaded ? currentResult.items : [];
+  const groupsError = currentResult?.status === 'error' ? currentResult.error : '';
+  const loading = environmentsLoading || (canLoadGroups && !currentResult);
+  const loadError = environmentError || groupsError;
+  const feedbackError = loadError || (invalidEnvironment ? `环境 ${requestedEnvironment} 不可用，请选择可用的业务环境。` : '');
+  const query = keyword.trim().toLocaleLowerCase();
+  const filteredItems = query
+    ? items.filter(item => item.name.toLocaleLowerCase().includes(query) || item.description?.toLocaleLowerCase().includes(query))
+    : items;
+  const pageSize = pagination.pageSize;
+  const currentPage = pagination.environment === environment
+    ? Math.min(pagination.current, Math.max(1, Math.ceil(filteredItems.length / pageSize)))
+    : 1;
+  const start = (currentPage - 1) * pageSize;
+
+  const changeEnvironment = (value: string) => {
+    if (value === environment) return;
+    setResult(undefined);
+    setPagination(current => ({ ...current, environment: value, current: 1 }));
+    navigate(`/configuration/groups?${new URLSearchParams({ environment: value })}`, { replace: true });
+  };
+  const changeKeyword = (value: string) => {
+    setKeyword(value);
+    setPagination(current => ({ ...current, environment, current: 1 }));
+  };
+  const refreshGroups = () => {
+    setPagination(current => ({ ...current, environment, current: currentPage }));
+    setRefresh(value => value + 1);
+  };
 
   const openEditor = (group?: ConfigGroup) => {
     setOriginal(group); setName(group?.name || ''); setDescription(group?.description || '');
@@ -50,9 +89,13 @@ export default function ConfigGroups() {
     try {
       await saveConfigGroup({ name: name.trim(), description, environments: selected, ...(original ? { revision: original.revision } : {}) }, original?.revision || '');
       const visibleEnvironment = selected.includes(environment) ? environment : selected.find(value => environments.includes(value));
-      setEditor(undefined); setNotice(`配置分组 ${name.trim()} 已保存`); setTokens(['']); setPage(0);
-      if (visibleEnvironment && visibleEnvironment !== environment) setEnvironment(visibleEnvironment);
-      else setRefresh(value => value + 1);
+      setEditor(undefined); setNotice(`配置分组 ${name.trim()} 已保存`);
+      if (visibleEnvironment && visibleEnvironment !== environment) {
+        changeEnvironment(visibleEnvironment);
+      } else {
+        setPagination(current => ({ ...current, environment, current: 1 }));
+        setRefresh(value => value + 1);
+      }
     } catch (reason) { setActionError(`保存失败：${message(reason)}`); }
     finally { setBusy(false); }
   };
@@ -61,25 +104,117 @@ export default function ConfigGroups() {
     setBusy(true); setActionError('');
     try {
       await deleteConfigGroup(deleting.group.name, deleting.group.revision, deleting.environment);
-      setNotice(`配置分组 ${deleting.group.name} 已删除`); setDeleting(undefined); setRefresh(value => value + 1);
+      setNotice(`配置分组 ${deleting.group.name} 已删除`); setDeleting(undefined); refreshGroups();
     } catch (reason) { setActionError(`删除失败：${message(reason)}`); }
     finally { setBusy(false); }
   };
   const choices = [...new Set([...environments, ...selected])];
+  const columns = [
+    {
+      colKey: 'name',
+      title: '分组名称',
+      width: 208,
+      cell: ({ row }: { row: ConfigGroup }) => (
+        <ResourceNameLink name={row.name} onClick={() => navigate(`/configuration/files?${new URLSearchParams({ environment, group: row.name })}`)} />
+      ),
+    },
+    { colKey: 'description', title: '描述', minWidth: 144 },
+    {
+      colKey: 'environments',
+      title: '关联环境',
+      width: 158,
+      cell: ({ row }: { row: ConfigGroup }) => row.environments.join('、'),
+    },
+    ...configOperationColumns,
+    {
+      colKey: 'action',
+      title: '操作',
+      width: 104,
+      cell: ({ row }: { row: ConfigGroup }) => (
+        <OperationButtonGroup>
+          <OperationButton action="edit" label="编辑配置分组" onClick={() => openEditor(row)} />
+          <OperationButton action="delete" label="删除配置分组" onClick={() => {
+            setDeleting({ group: row, environment });
+            setActionError('');
+          }} />
+        </OperationButtonGroup>
+      ),
+    },
+  ];
+  let empty = query ? '没有匹配的配置分组。' : '当前环境尚无配置分组。';
+  if (loadError) empty = '无法获取配置分组。';
+  else if (invalidEnvironment) empty = '请选择业务环境。';
+  else if (!environment) empty = '请先创建业务环境。';
 
-  return <main className={style.page}><ResourceHeader eyebrow="配置中心" title="配置分组" density="compact" placement="app-header" />
-    <section><p className={style.muted}>配置文件继承所属分组的环境，各环境仍独立保存草稿和发布。</p>
-      <div className={style.listToolbar}><Field label="环境"><Select value={environment} onChange={event => { setEnvironment(event.target.value); setTokens(['']); setPage(0); setNotice(''); }}>{environments.map(item => <option key={item}>{item}</option>)}</Select></Field>
-        <Button appearance="primary" disabled={!environments.length} onClick={() => openEditor()}>新建配置分组</Button>
-      </div>
-      {environmentError && <p role="alert">{environmentError}</p>}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-      {loading ? <p role="status">正在加载配置分组…</p> : <><table><thead><tr><th>分组名称</th><th>描述</th><th>关联环境</th><th>操作</th></tr></thead><tbody>{items.map(item => <tr key={item.name}>
-        <td><button onClick={() => navigate(`/configuration/files?${new URLSearchParams({ environment, group: item.name })}`)}>{item.name}</button></td>
-        <td>{item.description}</td><td>{item.environments.join('、')}</td><td><Button appearance="subtle" onClick={() => openEditor(item)}>编辑</Button><Button appearance="subtle" onClick={() => { setDeleting({ group: item, environment }); setActionError(''); }}>删除</Button></td>
-      </tr>)}</tbody></table>{!items.length && !error && !environmentError && <p className={style.empty}>{environment ? '当前环境尚无配置分组。' : '请先创建业务环境。'}</p>}
-        <Button appearance="outline" disabled={!page} onClick={() => setPage(page - 1)}>上一页</Button><Button appearance="outline" disabled={!next} onClick={() => { setTokens([...tokens.slice(0, page + 1), next]); setPage(page + 1); }}>下一页</Button>
-      </>}
-    </section>
+  return <>
+    <ConfigListLayout
+      title="配置分组"
+      heading="配置分组 → 配置文件 → 保存草稿 → 发布配置"
+      description="点击分组名称管理配置文件。组内文件继承分组关联的环境，各环境独立保存草稿和发布。"
+      action={<ToolbarButton variant="outline" onClick={() => navigate('/namespace')}>选择或创建环境</ToolbarButton>}
+      metrics={[
+        { label: '配置分组', value: hasLoaded ? items.length : '—' },
+        { label: '单环境分组', value: hasLoaded ? items.filter(item => item.environments.length === 1).length : '—' },
+        { label: '跨环境分组', value: hasLoaded ? items.filter(item => item.environments.length > 1).length : '—' },
+      ]}
+      toolbarTitle="配置分组清单"
+      count={loading ? '正在同步列表' : loadError ? '加载失败' : canLoadGroups ? `共 ${filteredItems.length} 条` : '请选择环境'}
+      filters={(
+        <>
+          <EnvironmentSelect
+            value={environment}
+            options={environments}
+            disabled={!environmentsReady}
+            onChange={value => { setNotice(''); changeEnvironment(value); }}
+          />
+          <QueryComposer
+            keyword={keyword}
+            keywordPlaceholder="搜索分组名称或描述"
+            mode="instant"
+            onKeywordChange={changeKeyword}
+            onReset={() => changeKeyword('')}
+            actions={(
+              <>
+                <Tooltip content="刷新配置分组">
+                  <ToolbarButton
+                    aria-label="刷新配置分组"
+                    shape="square"
+                    variant="outline"
+                    disabled={loading || (!canLoadGroups && !environmentError)}
+                    onClick={environmentError ? retryEnvironments : refreshGroups}
+                  ><RefreshIcon /></ToolbarButton>
+                </Tooltip>
+                <ToolbarButton theme="primary" icon={<AddIcon />} disabled={!canLoadGroups} onClick={() => openEditor()}>新建配置分组</ToolbarButton>
+              </>
+            )}
+          />
+        </>
+      )}
+      feedback={(
+        <>
+          {feedbackError && <p role="alert">{feedbackError}</p>}
+          {notice && <p role="status">{notice}</p>}
+        </>
+      )}
+    >
+      <Table
+        aria-label="配置分组清单"
+        data={filteredItems.slice(start, start + pageSize)}
+        columns={columns}
+        cellEmptyContent="—"
+        rowKey="name"
+        loading={loading}
+        empty={empty}
+        pagination={hasLoaded && {
+          current: currentPage,
+          pageSize,
+          total: filteredItems.length,
+          onChange: ({ current, pageSize }: { current: number; pageSize: number }) => {
+            setPagination({ environment, current, pageSize });
+          },
+        }}
+      />
+    </ConfigListLayout>
     <Dialog open={!!editor} onOpenChange={(_, data) => { if (!data.open && !busy) setEditor(undefined); }}><DialogSurface className={style.dialog}><DialogBody><DialogTitle>{editor === 'create' ? '新建配置分组' : '编辑配置分组'}</DialogTitle><DialogContent className={style.createForm}>
       <Field label="分组名称" required hint={editor === 'edit' ? '分组名称用于配置身份，创建后不可更改。' : undefined}><Input disabled={busy} readOnly={editor === 'edit'} value={name} onChange={(_, data) => setName(data.value)} /></Field>
       <Field label="描述"><Textarea disabled={busy} value={description} onChange={(_, data) => setDescription(data.value)} /></Field>
@@ -88,5 +223,5 @@ export default function ConfigGroups() {
       {actionError && <p role="alert" className={style.error}>{actionError}</p>}
     </DialogContent><DialogActions><Button disabled={busy} onClick={() => setEditor(undefined)}>取消</Button><Button appearance="primary" disabled={busy} onClick={() => void save()}>保存</Button></DialogActions></DialogBody></DialogSurface></Dialog>
     <Dialog open={!!deleting} onOpenChange={(_, data) => { if (!data.open && !busy) setDeleting(undefined); }}><DialogSurface><DialogBody><DialogTitle>删除配置分组</DialogTitle><DialogContent><p>确认删除 {deleting?.group.name}？仅空分组可删除。</p>{actionError && <p role="alert" className={style.error}>{actionError}</p>}</DialogContent><DialogActions><Button disabled={busy} onClick={() => setDeleting(undefined)}>取消</Button><Button appearance="primary" disabled={busy} onClick={() => void remove()}>删除</Button></DialogActions></DialogBody></DialogSurface></Dialog>
-  </main>;
+  </>;
 }

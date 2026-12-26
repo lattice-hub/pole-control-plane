@@ -89,6 +89,12 @@ func expectUnifiedStateWrite(mock sqlmock.Sqlmock) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 }
 
+func expectUnifiedOperationWrite(mock sqlmock.Sqlmock, actor, kind string) *sqlmock.ExpectedExec {
+	key := testUnifiedKey()
+	return mock.ExpectExec(`INSERT INTO unified_config_last_operation.*UTC_TIMESTAMP\(6\)`).
+		WithArgs(key.Environment, key.Group, key.Name, actor, kind)
+}
+
 func TestUnifiedConfigReadMissingHasCursorAndOwnedKey(t *testing.T) {
 	s, mock := newUnifiedSQLMock(t)
 	key := testUnifiedKey()
@@ -124,12 +130,13 @@ func TestUnifiedConfigUpdateDraftDoesNotAdvanceCursor(t *testing.T) {
 	s, mock := newUnifiedSQLMock(t)
 	expectUnifiedSnapshot(t, mock, nil, 8, true)
 	expectUnifiedStateWrite(mock)
+	expectUnifiedOperationWrite(mock, "draft-writer", "draft").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	var callbackState *store.UnifiedConfigAggregate
 	snapshot, err := s.UpdateUnifiedConfig(context.Background(), testUnifiedKey(), func(state *store.UnifiedConfigAggregate) (*store.UnifiedConfigChange, error) {
 		callbackState = state
 		state.Draft = &configv1.ConfigDraft{Key: testUnifiedKey(), Revision: 1}
-		return &store.UnifiedConfigChange{Kind: "draft"}, nil
+		return &store.UnifiedConfigChange{Kind: "draft", Actor: "draft-writer"}, nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, uint64(8), snapshot.Cursor.Position)
@@ -168,6 +175,7 @@ func TestUnifiedConfigRuntimeCommitsStateEventAndClockTogether(t *testing.T) {
 	s, mock := newUnifiedSQLMock(t)
 	expectUnifiedSnapshot(t, mock, nil, 8, true)
 	expectUnifiedStateWrite(mock)
+	expectUnifiedOperationWrite(mock, "tester", "offline").WillReturnResult(sqlmock.NewResult(0, 1))
 	key := testUnifiedKey()
 	mock.ExpectExec("INSERT INTO unified_config_event").
 		WithArgs(unifiedConfigScope, testUnifiedEpoch, uint64(9), key.Environment, key.Group, key.Name, "offline", "tester").
@@ -185,24 +193,30 @@ func TestUnifiedConfigRuntimeCommitsStateEventAndClockTogether(t *testing.T) {
 }
 
 func TestUnifiedConfigRuntimeSQLFailuresRollback(t *testing.T) {
-	for _, stage := range []string{"state", "event", "clock", "commit"} {
+	for _, stage := range []string{"state", "operation", "event", "clock", "commit"} {
 		t.Run(stage, func(t *testing.T) {
 			s, mock := newUnifiedSQLMock(t)
 			expectUnifiedSnapshot(t, mock, nil, 8, true)
 			failure := errors.New("injected " + stage + " failure")
-			if stage == "state" {
+			switch stage {
+			case "state":
 				mock.ExpectExec("INSERT INTO unified_config_state").WillReturnError(failure)
-			} else {
+			case "operation":
 				expectUnifiedStateWrite(mock)
-				if stage == "event" {
-					mock.ExpectExec("INSERT INTO unified_config_event").WillReturnError(failure)
+				expectUnifiedOperationWrite(mock, "", "offline").WillReturnError(failure)
+			case "event":
+				expectUnifiedStateWrite(mock)
+				expectUnifiedOperationWrite(mock, "", "offline").WillReturnResult(sqlmock.NewResult(0, 1))
+				mock.ExpectExec("INSERT INTO unified_config_event").WillReturnError(failure)
+			case "clock", "commit":
+				expectUnifiedStateWrite(mock)
+				expectUnifiedOperationWrite(mock, "", "offline").WillReturnResult(sqlmock.NewResult(0, 1))
+				mock.ExpectExec("INSERT INTO unified_config_event").WillReturnResult(sqlmock.NewResult(0, 1))
+				clock := mock.ExpectExec("UPDATE unified_config_clock")
+				if stage == "clock" {
+					clock.WillReturnError(failure)
 				} else {
-					mock.ExpectExec("INSERT INTO unified_config_event").WillReturnResult(sqlmock.NewResult(0, 1))
-					if stage == "clock" {
-						mock.ExpectExec("UPDATE unified_config_clock").WillReturnError(failure)
-					} else {
-						mock.ExpectExec("UPDATE unified_config_clock").WillReturnResult(sqlmock.NewResult(0, 1))
-					}
+					clock.WillReturnResult(sqlmock.NewResult(0, 1))
 				}
 			}
 			if stage == "commit" {
@@ -212,7 +226,7 @@ func TestUnifiedConfigRuntimeSQLFailuresRollback(t *testing.T) {
 			}
 			snapshot, err := s.UpdateUnifiedConfig(context.Background(), testUnifiedKey(), func(state *store.UnifiedConfigAggregate) (*store.UnifiedConfigChange, error) {
 				state.Offline = true
-				return &store.UnifiedConfigChange{Runtime: true}, nil
+				return &store.UnifiedConfigChange{Runtime: true, Kind: "offline"}, nil
 			})
 			require.ErrorIs(t, err, failure)
 			require.Nil(t, snapshot)
@@ -250,6 +264,7 @@ func TestUnifiedConfigPersistedClockIsSharedAcrossStoreInstances(t *testing.T) {
 	for _, position := range []uint64{8, 9} {
 		expectUnifiedSnapshot(t, mock, nil, position, true)
 		expectUnifiedStateWrite(mock)
+		expectUnifiedOperationWrite(mock, "", "offline").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec("INSERT INTO unified_config_event").
 			WithArgs(unifiedConfigScope, testUnifiedEpoch, position+1, "dev", "service", "app.yaml", "offline", "").
 			WillReturnResult(sqlmock.NewResult(0, 1))
@@ -372,7 +387,7 @@ func TestUnifiedConfigRotateEpochIsAtomicAndRandom(t *testing.T) {
 
 func TestUnifiedConfigSchemaIsAdditiveAndPreservesEpoch(t *testing.T) {
 	s, mock := newUnifiedSQLMock(t)
-	for _, table := range []string{"unified_config_file_template", "unified_config_file_environment", "unified_config_state", "unified_config_clock", "unified_config_event", "unified_config_release", "unified_config_group", "unified_config_group_environment"} {
+	for _, table := range []string{"unified_config_file_template", "unified_config_file_environment", "unified_config_state", "unified_config_clock", "unified_config_event", "unified_config_release", "unified_config_last_operation", "unified_config_group", "unified_config_group_environment"} {
 		mock.ExpectExec("CREATE TABLE IF NOT EXISTS " + table).WillReturnResult(sqlmock.NewResult(0, 0))
 	}
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO unified_config_clock (scope, epoch, position) VALUES (?, ?, 0)
@@ -445,12 +460,13 @@ func TestUnifiedConfigReleaseInsertRollsBackWithOutboxFailure(t *testing.T) {
 	mock.ExpectExec("INSERT INTO unified_config_release").WithArgs(sqlmock.AnyArg(), "new-release", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	expectUnifiedStateWrite(mock)
+	expectUnifiedOperationWrite(mock, "publisher", "publish").WillReturnResult(sqlmock.NewResult(0, 1))
 	failure := errors.New("outbox failed")
 	mock.ExpectExec("INSERT INTO unified_config_event").WillReturnError(failure)
 	mock.ExpectRollback()
 	_, err := s.UpdateUnifiedConfig(context.Background(), testUnifiedKey(), func(state *store.UnifiedConfigAggregate) (*store.UnifiedConfigChange, error) {
 		state.Members = []*store.UnifiedConfigMember{{Release: testUnifiedRelease("new-release"), Active: true}}
-		return &store.UnifiedConfigChange{Runtime: true}, nil
+		return &store.UnifiedConfigChange{Runtime: true, Kind: "publish", Actor: "publisher"}, nil
 	})
 	require.ErrorIs(t, err, failure)
 }

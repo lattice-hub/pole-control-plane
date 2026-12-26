@@ -88,11 +88,12 @@ export const offlineConfig = (key: ConfigKey, expectedReleaseSetRevision: string
 
 
 export interface ConfigFileKey { group: string; name: string }
-export interface ConfigGroup { name: string; description?: string; environments: string[]; revision: string }
+export interface ConfigOperation { actor: string; actorName?: string; at: string; kind: string }
+export interface ConfigGroup { lastOperation?: ConfigOperation; name: string; description?: string; environments: string[]; revision: string }
 export interface ConfigGroupList { items?: ConfigGroup[]; nextAfter?: string }
 export const listConfigGroups = (environment: string, after = '') =>
   apiRequest<ConfigGroupList>({ action: '/config/v1/groups', data: { environment, after } });
-export const saveConfigGroup = (group: Omit<ConfigGroup, 'revision'> & { revision?: string }, expectedRevision = '') =>
+export const saveConfigGroup = (group: Omit<ConfigGroup, 'revision' | 'lastOperation'> & { revision?: string }, expectedRevision = '') =>
   apiRequest<ConfigGroup>({ action: '/config/v1/group-save', data: { group, expectedRevision } });
 export const deleteConfigGroup = (name: string, expectedRevision: string, environment: string) =>
   apiRequest<unknown>({ action: '/config/v1/group-delete', data: { name, expectedRevision, environment } });
@@ -112,10 +113,21 @@ export async function listAllConfigGroups(environment: string): Promise<ConfigGr
   return result;
 }
 export interface ConfigFileTemplate { key: ConfigFileKey; definition: ConfigDefinition; environments: string[]; revision: string; description?: string }
-export interface ConfigFileSummary { key: ConfigFileKey; environment: string; description?: string; hasSharedTemplate?: boolean; hasDraft?: boolean; hasActiveRelease?: boolean; offline?: boolean; draftRevision?: string }
+export interface ConfigFileSummary { lastOperation?: ConfigOperation; key: ConfigFileKey; environment: string; description?: string; hasSharedTemplate?: boolean; hasDraft?: boolean; hasActiveRelease?: boolean; offline?: boolean; draftRevision?: string }
 export interface ConfigFileList { items?: ConfigFileSummary[]; nextPageToken?: string }
-export const listConfigFiles = (environment: string, group = '', query = '', pageToken = '') =>
-  request<ConfigFileList>('files', { environment, group, query, pageSize: 50, pageToken }, 'ConfigFileList');
+export async function listConfigFiles(environment: string, group = '', query = '', pageToken = '', pageSize = 50): Promise<ConfigFileList> {
+  const page = await apiRequest<ConfigFileList & { '@type'?: string }>({
+    action: '/config/v1/files',
+    data: { environment, group, query, pageSize, pageToken },
+    opts: { params: { includeOperation: 'true' } },
+  });
+  const type = page?.['@type'];
+  const legacy = type === TYPE_PREFIX + 'ConfigFileList';
+  if (!page || (type !== undefined && !legacy) || (!Array.isArray(page.items) && !(legacy && page.items === undefined))) {
+    throw new Error('配置文件列表返回格式错误');
+  }
+  return { items: page.items || [], nextPageToken: page.nextPageToken };
+}
 export const getConfigFileTemplate = (key: ConfigFileKey, environment: string) =>
   request<ConfigFileTemplate>('file-template', { key, environment }, 'ConfigFileTemplate');
 export const saveConfigFileTemplate = (template: ConfigFileTemplate, expectedRevision: string, groupRevision?: string) =>

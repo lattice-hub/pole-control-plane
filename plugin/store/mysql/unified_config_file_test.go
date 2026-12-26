@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/pole-io/pole-server/apis/store"
-	configv1 "github.com/pole-io/specification/source/go/api/v1/config"
 	"github.com/stretchr/testify/require"
+
+	configv1 "github.com/pole-io/specification/source/go/api/v1/config"
+
+	"github.com/pole-io/pole-server/apis/store"
 )
 
 func TestConfigFileCASRollsBackOnConflict(t *testing.T) {
@@ -26,10 +28,42 @@ func TestConfigFileCASRollsBackOnConflict(t *testing.T) {
 	_, err := s.SaveConfigFileTemplate(context.Background(), v, 1)
 	require.ErrorIs(t, err, store.ErrConfigFileConflict)
 }
+
 func TestConfigFilePageTokenIsScoped(t *testing.T) {
 	s, _ := newUnifiedSQLMock(t)
 	_, err := s.ListConfigFiles(context.Background(), &configv1.ListConfigFilesRequest{Environment: "prod", PageToken: "eyJFbnZpcm9ubWVudCI6ImRldiJ9"})
 	require.ErrorIs(t, err, store.ErrUnifiedConfigCursorInvalid)
+}
+
+func TestConfigFileOperationsFollowDirectoryPage(t *testing.T) {
+	s, mock := newUnifiedSQLMock(t)
+	const query = `SELECT x.group_name.*LEFT JOIN unified_config_last_operation environment_operation.*LEFT JOIN unified_config_last_operation template_operation`
+	const earlier, latest = "2026-12-26T18:00:01.012345Z", "2026-12-26T18:00:01.012346Z"
+	columns := []string{"group", "name", "template", "state", "env_actor", "env_at", "env_kind", "template_actor", "template_at", "template_kind"}
+	mock.ExpectQuery(query).WithArgs("dev", "g", "g", "", "", "", "", "", "", "dev", 3).
+		WillReturnRows(sqlmock.NewRows(columns).
+			AddRow("g", "alpha", nil, nil, "env-writer", earlier, "draft_saved", "template-writer", latest, "template_updated").
+			AddRow("g", "beta", nil, nil, nil, nil, nil, nil, nil, nil).
+			AddRow("g", "gamma", nil, nil, "env-writer", latest, "publish", "template-writer", latest, "template_updated"))
+	request := &configv1.ListConfigFilesRequest{Environment: "dev", Group: "g", PageSize: 2}
+	page, err := s.ListConfigFilesWithOperations(context.Background(), request)
+	require.NoError(t, err)
+	require.Len(t, page.List.GetItems(), 2)
+	require.Equal(t, "alpha", page.List.GetItems()[0].GetKey().GetName())
+	require.Equal(t, "beta", page.List.GetItems()[1].GetKey().GetName())
+	require.Equal(t, []*store.ConfigOperation{{Actor: "template-writer", At: latest, Kind: "template_updated"}, nil}, page.Operations)
+	require.NotEmpty(t, page.List.GetNextPageToken())
+
+	mock.ExpectQuery(query).WithArgs("dev", "g", "g", "", "", "", "g", "g", "beta", "dev", 3).
+		WillReturnRows(sqlmock.NewRows(columns).
+			AddRow("g", "gamma", nil, nil, "env-writer", latest, "publish", "template-writer", latest, "template_updated"))
+	request.PageToken = page.List.GetNextPageToken()
+	page, err = s.ListConfigFilesWithOperations(context.Background(), request)
+	require.NoError(t, err)
+	require.Len(t, page.List.GetItems(), 1)
+	require.Equal(t, "gamma", page.List.GetItems()[0].GetKey().GetName())
+	require.Equal(t, []*store.ConfigOperation{{Actor: "env-writer", At: latest, Kind: "publish"}}, page.Operations)
+	require.Empty(t, page.List.GetNextPageToken())
 }
 
 func TestConfigFileSaveRejectsDeletedEnvironment(t *testing.T) {

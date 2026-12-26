@@ -18,8 +18,8 @@ sources: 0
 
 正式统一v1已恢复六种客户端标签匹配，合同与真实验证边界见 [[adr-config-template-values-unification]]、[[config-six-match]] 和 [[todo]]。
 
-- [[todo]] — 本轮 develop 交付范围、Console 未登录与国际化修复及 OrbStack revision 29 验收、SDK 客户端列表 HTTP 修复与 OrbStack revision 28 上报验收、OrbStack revision 26 工作台下线、MCP 工具和客户端缓存验收、桌面控制台 AI 工具范围、任务计划、进度、review、部署、布局验收和验证记录；含统一配置 v1 契约、管理 HTTP/客户端 Discover 请求响应边界与核心首批实现验证、配置管理 HTML 交互原型、模板正文优先与按需变量/设置、现有 Fluent 设计对齐及浏览器验证、创建服务抽屉修整、真实操作页、治理P1/三项P2修复、OrbStack revision13验收与临时资源清理、配置中心独立交互原型、发布/客户端查看闭环、发布Step与原式标签条件行、灰度标签在类型下内联、原型同步六匹配、正式页面/共享正文与环境取值落地及OrbStack验收 | tasks, todo
-- [[lessons]] — 桌面端设计范围、AI 资源目录与内置工作台的边界、命名、交付、抽屉与配置交互，含独立选组预览、后缀格式、编辑区视口填充与发布/消费路径完整性规则 | tasks, lessons
+- [[todo]] — 配置中心提交范围复核、OrbStack revision 30 配置中心真实写入与清理验收、配置分组单入口与服务列表对齐、本轮 develop 交付范围、Console 未登录与国际化修复及 OrbStack revision 29 验收、SDK 客户端列表 HTTP 修复与 OrbStack revision 28 上报验收、OrbStack revision 26 工作台下线、MCP 工具和客户端缓存验收、桌面控制台 AI 工具范围、任务计划、进度、review、部署、布局验收和验证记录；含统一配置 v1 契约、管理 HTTP/客户端 Discover 请求响应边界与核心首批实现验证、配置管理 HTML 交互原型、模板正文优先与按需变量/设置、现有 Fluent 设计对齐及浏览器验证、创建服务抽屉修整、真实操作页、治理P1/三项P2修复、OrbStack revision13验收与临时资源清理、配置中心独立交互原型、发布/客户端查看闭环、发布Step与原式标签条件行、灰度标签在类型下内联、原型同步六匹配、正式页面/共享正文与环境取值落地及OrbStack验收 | tasks, todo
+- [[lessons]] — 配置中心导航层级、桌面端设计范围、AI 资源目录与内置工作台的边界、命名、交付、抽屉与配置交互，含独立选组预览、后缀格式、编辑区视口填充与发布/消费路径完整性规则 | tasks, lessons
 
 ## 业务知识域（business/）
 
@@ -74,7 +74,7 @@ sources: 0
 
 ### 架构决策（technical/adr/）
 
-- [统一模板与 values 及多协议兼容](../technical/adr/adr-config-template-values-unification.md) - 分组环境继承、共享模板、环境取值、独立发布与本地渲染 | adr, config, template, compatibility, apollo, nacos, consul
+- [统一模板与 values 及多协议兼容](../technical/adr/adr-config-template-values-unification.md) - 分组和文件最近操作、分组环境继承、共享模板、环境取值、独立发布与本地渲染 | adr, config, template, compatibility, apollo, nacos, consul
 
 - [[adr-kubernetes-production-deployment]] — 通用 Helm、ACK 适配、原生 Secret、GHCR 与 OSS 备份基线 | adr, kubernetes, helm, ack, ghcr, backup
 - [[adr-governance-rule-unified-storage]] — 治理规则按环境统一存储、发布与授权 | adr, governance, storage, cache, namespace

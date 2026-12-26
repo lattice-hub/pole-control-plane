@@ -23,7 +23,9 @@ import (
 const unifiedConfigScope = "config"
 
 var _ store.UnifiedConfigStore = (*stableStore)(nil)
+
 var _ store.UnifiedConfigEpochRotator = (*stableStore)(nil)
+
 var _ store.UnifiedConfigRuntimeReader = (*stableStore)(nil)
 
 // ensureUnifiedConfigSchema 只创建新聚合表；重启复用持久 epoch，不修改旧配置表。
@@ -62,6 +64,15 @@ func ensureUnifiedConfigSchema(db *BaseDB) error {
 			release_id VARBINARY(128) NOT NULL,
 			release_data MEDIUMBLOB NOT NULL,
 			PRIMARY KEY (key_hash, release_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
+		`CREATE TABLE IF NOT EXISTS unified_config_last_operation (
+			environment VARCHAR(128) NOT NULL,
+			group_name VARCHAR(128) NOT NULL,
+			config_name VARCHAR(128) NOT NULL,
+			actor TEXT NOT NULL,
+			operated_at DATETIME(6) NOT NULL,
+			kind TEXT NOT NULL,
+			PRIMARY KEY (environment, group_name, config_name)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
 	}
 	for _, statement := range append(statements, unifiedConfigGroupSchema...) {
@@ -155,6 +166,9 @@ func (s *stableStore) UpdateUnifiedConfig(ctx context.Context, key *configv1.Con
 			return nil, store.ErrUnifiedConfigKeyInvalid
 		}
 		if err := writeUnifiedConfigState(ctx, tx, key, keyHash, state, next); err != nil {
+			return nil, err
+		}
+		if err := writeUnifiedConfigOperation(ctx, tx, key.Environment, key.Group, key.Name, change.Actor, change.Kind); err != nil {
 			return nil, err
 		}
 		if change.Runtime {

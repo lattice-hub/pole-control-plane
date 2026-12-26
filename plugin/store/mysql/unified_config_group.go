@@ -27,21 +27,29 @@ var unifiedConfigGroupSchema = []string{
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
 }
 
+const unifiedConfigGroupColumns = `g.group_name, g.description, g.revision, binding.environment,
+	last_operation.actor, DATE_FORMAT(last_operation.operated_at, ` + unifiedConfigOperationTimeFormat + `), last_operation.kind`
+
+const unifiedConfigGroupOperationJoin = `LEFT JOIN unified_config_last_operation last_operation
+	ON last_operation.environment = '' AND last_operation.group_name = g.group_name AND last_operation.config_name = ''`
+
 // ListConfigGroups 按环境和分组名分页，同一条查询返回分组修订和完整环境范围。
 func (s *stableStore) ListConfigGroups(ctx context.Context, environment, after string, limit int) ([]store.ConfigGroup, error) {
-	return s.queryUnifiedConfigGroups(ctx, `SELECT g.group_name, g.description, g.revision, binding.environment
+	return s.queryUnifiedConfigGroups(ctx, `SELECT `+unifiedConfigGroupColumns+`
 		FROM (SELECT group_name FROM unified_config_group_environment
 		      WHERE environment = ? AND group_name > ? ORDER BY group_name LIMIT ?) candidates
 		JOIN unified_config_group g ON g.group_name = candidates.group_name
 		JOIN unified_config_group_environment binding ON binding.group_name = g.group_name
+		`+unifiedConfigGroupOperationJoin+`
 		ORDER BY g.group_name, binding.environment`, environment, after, limit)
 }
 
 // ReadConfigGroup 按名称读取分组和绑定，分组缺失返回 nil。
 func (s *stableStore) ReadConfigGroup(ctx context.Context, name string) (*store.ConfigGroup, error) {
-	groups, err := s.queryUnifiedConfigGroups(ctx, `SELECT g.group_name, g.description, g.revision, binding.environment
+	groups, err := s.queryUnifiedConfigGroups(ctx, `SELECT `+unifiedConfigGroupColumns+`
 		FROM unified_config_group g
 		JOIN unified_config_group_environment binding ON binding.group_name = g.group_name
+		`+unifiedConfigGroupOperationJoin+`
 		WHERE g.group_name = ? ORDER BY binding.environment`, name)
 	if err != nil || len(groups) == 0 {
 		return nil, err
@@ -60,7 +68,8 @@ func (s *stableStore) queryUnifiedConfigGroups(ctx context.Context, query string
 	for rows.Next() {
 		var group store.ConfigGroup
 		var environment string
-		if err := rows.Scan(&group.Name, &group.Description, &group.Revision, &environment); err != nil {
+		var operation unifiedConfigOperationRow
+		if err := rows.Scan(&group.Name, &group.Description, &group.Revision, &environment, &operation.actor, &operation.at, &operation.kind); err != nil {
 			return nil, err
 		}
 		last := len(groups) - 1
@@ -69,6 +78,7 @@ func (s *stableStore) queryUnifiedConfigGroups(ctx context.Context, query string
 			continue
 		}
 		group.Environments = []string{environment}
+		group.LastOperation = operation.value()
 		groups = append(groups, group)
 	}
 	return groups, rows.Err()
@@ -114,6 +124,7 @@ func readUnifiedConfigGroupRevision(ctx context.Context, tx *sql.Tx, name string
 // SaveConfigGroup 原子写入分组元信息和环境范围。空修订用于首次创建，更新必须匹配已读取的修订。
 // 先锁定新范围内的环境，再取得配置时钟锁，使关联、环境删除和文件写入有一致的先后顺序。
 func (s *stableStore) SaveConfigGroup(ctx context.Context, group store.ConfigGroup, expectedRevision string) (*store.ConfigGroup, error) {
+	group.LastOperation = nil
 	environments := slices.Clone(group.Environments)
 	slices.Sort(environments)
 	allowed := make(map[string]struct{}, len(environments))
@@ -172,7 +183,9 @@ func (s *stableStore) SaveConfigGroup(ctx context.Context, group store.ConfigGro
 		return nil, err
 	}
 	group.Revision = revision.String()
+	kind := "group_updated"
 	if current == "" {
+		kind = "group_created"
 		_, err = tx.ExecContext(ctx, `INSERT INTO unified_config_group (group_name, description, revision) VALUES (?, ?, ?)`, group.Name, group.Description, group.Revision)
 	} else {
 		_, err = tx.ExecContext(ctx, `UPDATE unified_config_group SET description = ?, revision = ? WHERE group_name = ?`, group.Description, group.Revision, group.Name)
@@ -192,10 +205,19 @@ func (s *stableStore) SaveConfigGroup(ctx context.Context, group store.ConfigGro
 			}
 		}
 	}
+	operation := &store.ConfigOperation{Actor: store.ConfigActor(ctx), Kind: kind}
+	if err := writeUnifiedConfigOperation(ctx, tx, "", group.Name, "", operation.Actor, operation.Kind); err != nil {
+		return nil, err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT DATE_FORMAT(operated_at, `+unifiedConfigOperationTimeFormat+`)
+		FROM unified_config_last_operation WHERE environment = '' AND group_name = ? AND config_name = ''`, group.Name).Scan(&operation.At); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	group.Environments = environments
+	group.LastOperation = operation
 	return &group, nil
 }
 
@@ -263,6 +285,10 @@ func (s *stableStore) DeleteConfigGroup(ctx context.Context, name, expectedRevis
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM unified_config_group WHERE group_name = ?`, name); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM unified_config_last_operation
+		WHERE environment = '' AND group_name = ? AND config_name = ''`, name); err != nil {
 		return err
 	}
 	return tx.Commit()

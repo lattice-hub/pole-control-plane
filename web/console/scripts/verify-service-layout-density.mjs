@@ -12,7 +12,10 @@ const appHeaderStyle = read('src/layouts/components/Header/index.module.less')
 const servicesIndex = read('src/pages/Discovery/Services/index.tsx')
 const services = read('src/pages/Discovery/Services/services.tsx')
 const logicalDetail = read('src/pages/Discovery/Services/LogicalServiceDetail.tsx')
-const serviceStyle = read('src/pages/Discovery/Services/index.module.less')
+const serviceStyle = read('src/pages/Discovery/Services/index.module.less').replace(
+  "@import '../../../components/ResourceLayout/list.less';",
+  read('src/components/ResourceLayout/list.less'),
+)
 const environmentWorkspace = read('src/pages/Discovery/Services/Instance/index.tsx')
 const environmentStyle = read('src/pages/Discovery/Services/Instance/index.module.less')
 const alias = read('src/pages/Discovery/Services/alias.tsx')

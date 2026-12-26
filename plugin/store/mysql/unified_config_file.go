@@ -19,6 +19,8 @@ import (
 	"github.com/pole-io/pole-server/apis/store"
 )
 
+var _ store.ConfigFileOperationReader = (*stableStore)(nil)
+
 // 管理目录按组关联范围展开共享模板，未纳入分组的历史模板继续使用文件绑定。
 const unifiedConfigDirectory = `(
 	SELECT environment, group_name, config_name, NULL AS template_hash FROM unified_config_state
@@ -36,6 +38,7 @@ func configFileHash(k *configv1.ConfigFileKey) []byte {
 	h := sha256.Sum256(b)
 	return h[:]
 }
+
 func (s *stableStore) ReadConfigFileTemplate(ctx context.Context, k *configv1.ConfigFileKey) (*configv1.ConfigFileTemplate, error) {
 	tx, err := s.master.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -69,6 +72,7 @@ func (s *stableStore) ReadConfigFileTemplate(ctx context.Context, k *configv1.Co
 	}
 	return v, nil
 }
+
 func (s *stableStore) SaveConfigFileTemplate(ctx context.Context, t *configv1.ConfigFileTemplate, expected uint64) (*configv1.ConfigFileTemplate, error) {
 	return s.saveConfigFileTemplate(ctx, t, expected, "")
 }
@@ -183,6 +187,13 @@ func (s *stableStore) saveConfigFileTemplate(ctx context.Context, t *configv1.Co
 			return nil, err
 		}
 	}
+	kind := "template_updated"
+	if revision == 0 {
+		kind = "template_created"
+	}
+	if err := writeUnifiedConfigOperation(ctx, tx, "", t.Key.Group, t.Key.Name, store.ConfigActor(ctx), kind); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -195,6 +206,14 @@ func (s *stableStore) saveConfigFileTemplate(ctx context.Context, t *configv1.Co
 type fileCursor struct{ Environment, Group, Query, LastGroup, LastName string }
 
 func (s *stableStore) ListConfigFiles(ctx context.Context, req *configv1.ListConfigFilesRequest) (*configv1.ConfigFileList, error) {
+	page, err := s.ListConfigFilesWithOperations(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return page.List, nil
+}
+
+func (s *stableStore) ListConfigFilesWithOperations(ctx context.Context, req *configv1.ListConfigFilesRequest) (*store.ConfigFilePage, error) {
 	cursor := fileCursor{Environment: req.Environment, Group: req.Group, Query: req.Query}
 	if req.PageToken != "" {
 		b, err := base64.RawURLEncoding.DecodeString(req.PageToken)
@@ -215,7 +234,9 @@ func (s *stableStore) ListConfigFiles(ctx context.Context, req *configv1.ListCon
 		return nil, store.ErrUnifiedConfigCursorInvalid
 	}
 	// 目录和当前环境聚合在单条 SQL 中读取。存在环境聚合的共享文件只返回一行。
-	rows, err := s.master.DB.QueryContext(ctx, `SELECT x.group_name,x.config_name,t.payload,st.state
+	rows, err := s.master.DB.QueryContext(ctx, `SELECT x.group_name,x.config_name,t.payload,st.state,
+			environment_operation.actor, DATE_FORMAT(environment_operation.operated_at, `+unifiedConfigOperationTimeFormat+`), environment_operation.kind,
+			template_operation.actor, DATE_FORMAT(template_operation.operated_at, `+unifiedConfigOperationTimeFormat+`), template_operation.kind
 		FROM (SELECT group_name,config_name,MAX(template_hash) AS template_hash FROM `+unifiedConfigDirectory+` entries
 			WHERE environment=? AND (?='' OR group_name=?)
 				AND (?='' OR LOCATE(?,group_name)>0 OR LOCATE(?,config_name)>0)
@@ -223,17 +244,24 @@ func (s *stableStore) ListConfigFiles(ctx context.Context, req *configv1.ListCon
 			GROUP BY group_name,config_name) x
 		LEFT JOIN unified_config_file_template t ON t.key_hash=x.template_hash
 		LEFT JOIN unified_config_state st ON st.environment=? AND st.group_name=x.group_name AND st.config_name=x.config_name
+		LEFT JOIN unified_config_last_operation environment_operation ON environment_operation.environment=st.environment
+			AND environment_operation.group_name=st.group_name AND environment_operation.config_name=st.config_name
+		LEFT JOIN unified_config_last_operation template_operation ON template_operation.environment=''
+			AND template_operation.group_name=t.group_name AND template_operation.config_name=t.config_name
 		ORDER BY x.group_name,x.config_name LIMIT ?`, req.Environment, req.Group, req.Group, req.Query, req.Query, req.Query,
 		cursor.LastGroup, cursor.LastGroup, cursor.LastName, req.Environment, size+1)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	list := &configv1.ConfigFileList{}
+	page := &store.ConfigFilePage{List: &configv1.ConfigFileList{}}
+	list := page.List
 	for rows.Next() {
 		var g, n string
 		var t, b []byte
-		if err = rows.Scan(&g, &n, &t, &b); err != nil {
+		var environmentOperation, templateOperation unifiedConfigOperationRow
+		if err = rows.Scan(&g, &n, &t, &b, &environmentOperation.actor, &environmentOperation.at, &environmentOperation.kind,
+			&templateOperation.actor, &templateOperation.at, &templateOperation.kind); err != nil {
 			return nil, err
 		}
 		if len(list.Items) == size {
@@ -269,9 +297,13 @@ func (s *stableStore) ListConfigFiles(ctx context.Context, req *configv1.ListCon
 			}
 		}
 		list.Items = append(list.Items, item)
+		if templateOperation.at.String > environmentOperation.at.String {
+			environmentOperation = templateOperation
+		}
+		page.Operations = append(page.Operations, environmentOperation.value())
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	return list, nil
+	return page, nil
 }

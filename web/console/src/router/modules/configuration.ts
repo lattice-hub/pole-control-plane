@@ -12,7 +12,7 @@ const configuration: IRouter[] = [
     meta: { title: 'menu.configuration', Icon: QueueIcon },
     children: [
       { path: 'groups', Component: ConfigGroups, meta: { title: 'menu.configurationGroups' } },
-      { path: 'files', Component: UnifiedConfiguration, meta: { title: 'menu.configurationFiles' } },
+      { path: 'files', Component: UnifiedConfiguration, meta: { title: 'menu.configurationFiles', hidden: true } },
     ],
   },
 ];

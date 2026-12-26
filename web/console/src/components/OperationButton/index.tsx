@@ -1,4 +1,5 @@
 import React from 'react';
+import { History20Regular } from '@fluentui/react-icons';
 import { Button, Popconfirm, Tooltip } from 'components/Fluent';
 import style from './index.module.less';
 import {
@@ -21,6 +22,7 @@ export type OperationAction =
   | 'authorize'
   | 'delete'
   | 'publish'
+  | 'history'
   | 'rollback'
   | 'copy'
   | 'tools'
@@ -34,6 +36,7 @@ const operationLabelMap: Record<OperationAction, string> = {
   authorize: '授权',
   delete: '删除',
   publish: '发布',
+  history: '查看发布记录',
   rollback: '回滚',
   copy: '复制',
   tools: '查看工具',
@@ -48,6 +51,7 @@ const operationIconMap: Record<OperationAction, React.ReactNode> = {
   authorize: <LockOnIcon />,
   delete: <DeleteIcon />,
   publish: <SendIcon />,
+  history: <History20Regular />,
   rollback: <RollbackIcon />,
   copy: <CopyIcon />,
   tools: <ListIcon />,

@@ -18,10 +18,11 @@ var (
 
 // ConfigGroup 是配置文件共享的业务环境范围，Revision 用于管理更新的 CAS。
 type ConfigGroup struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description,omitempty"`
-	Environments []string `json:"environments"`
-	Revision     string   `json:"revision"`
+	Name          string           `json:"name"`
+	Description   string           `json:"description,omitempty"`
+	Environments  []string         `json:"environments"`
+	Revision      string           `json:"revision"`
+	LastOperation *ConfigOperation `json:"lastOperation,omitempty"`
 }
 
 // UnifiedConfigGroupStore 管理分组与环境绑定。同名历史文件仅在显式创建分组后纳入管理。

@@ -72,16 +72,20 @@ func groupHandler[Request, Result any](h *HTTPServer, invoke func(context.Contex
 			return
 		}
 		result, err := invoke(unifiedContext(req, rsp), *parsed)
-		if err != nil {
-			failure := unified.ManagementErrorResponse(err)
-			writeUnified(req, rsp, failure, unifiedHTTPStatus(failure.GetCode()))
-			return
-		}
-		rsp.Header().Set("Content-Type", restful.MIME_JSON)
-		rsp.Header().Set(types.HeaderRequestId, req.HeaderParameter(types.HeaderRequestId))
-		_ = json.NewEncoder(rsp).Encode(struct {
-			Code uint32  `json:"code"`
-			Data *Result `json:"data,omitempty"`
-		}{Code: uint32(apimodel.Code_ExecuteSuccess), Data: result})
+		writeManagementJSON(req, rsp, result, err)
 	}
+}
+
+func writeManagementJSON[Result any](req *restful.Request, rsp *restful.Response, result *Result, err error) {
+	if err != nil {
+		failure := unified.ManagementErrorResponse(err)
+		writeUnified(req, rsp, failure, unifiedHTTPStatus(failure.GetCode()))
+		return
+	}
+	rsp.Header().Set("Content-Type", restful.MIME_JSON)
+	rsp.Header().Set(types.HeaderRequestId, req.HeaderParameter(types.HeaderRequestId))
+	_ = json.NewEncoder(rsp).Encode(struct {
+		Code uint32  `json:"code"`
+		Data *Result `json:"data,omitempty"`
+	}{Code: uint32(apimodel.Code_ExecuteSuccess), Data: result})
 }

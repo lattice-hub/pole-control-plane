@@ -47,7 +47,10 @@ const instanceEditor = sources.instanceEditor;
 const serviceDetail = sources.serviceDetail;
 const serviceDetailStyle = sources.serviceDetailStyle;
 const appLayoutStyle = sources.appLayoutStyle;
-const style = sources.serviceStyle;
+const style = sources.serviceStyle.replace(
+  "@import '../../../components/ResourceLayout/list.less';",
+  fs.readFileSync(path.join(root, 'src/components/ResourceLayout/list.less'), 'utf8'),
+);
 const namespaceIndex = sources.namespaceIndex;
 const namespaceStyle = sources.namespaceStyle;
 

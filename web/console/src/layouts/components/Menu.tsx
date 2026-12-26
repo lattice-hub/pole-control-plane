@@ -19,6 +19,7 @@ import Style from './Menu.module.less';
 import { useTranslation } from 'react-i18next';
 
 const getSelectedMenuValue = (pathname: string) => {
+  if (pathname === '/configuration' || pathname.startsWith('/configuration/')) return '/configuration/groups';
   if (pathname === '/governance' || pathname.startsWith('/governance/')) return '/governance/workbench';
   if (pathname.startsWith('/ai/skills/')) return '/ai/skills';
   return pathname;
